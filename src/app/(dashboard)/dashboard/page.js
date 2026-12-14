@@ -121,53 +121,39 @@ export default async function DashboardPage() {
       icon: Flame,
       color: "text-red-700 bg-red-50 border-red-200",
     },
-    {
-      title: "Operational Departments",
-      value: deptList.length.toString(),
-      subtext: "Integrated clinical & diagnostic",
-      icon: Building2,
-      color: "text-emerald-700 bg-emerald-50 border-emerald-200",
-    },
-    {
-      title: "Active Clinicians & Staff",
-      value: staffList.length.toString(),
-      subtext: "Credentialed medical workforce",
-      icon: ShieldCheck,
-      color: "text-amber-700 bg-amber-50 border-amber-200",
-    },
   ];
 
   return (
     <div className="space-y-6">
       {/* Welcome Banner */}
-      <div className="relative overflow-hidden bg-[#10243b] rounded-2xl border border-slate-700/50 p-6 sm:p-7 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <div className="relative overflow-hidden bg-transparent p-1 sm:p-2 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-teal-400/10 blur-2xl" />
         <div>
           <div className="relative flex items-center gap-2 flex-wrap">
-            <p className="w-full text-[10px] font-bold uppercase tracking-[0.2em] text-teal-300">Clinical command center</p>
-            <h1 className="text-xl font-bold tracking-tight text-white">
-              Welcome back, {session?.firstName} {session?.lastName}
+            <p className="w-full text-[10px] font-bold uppercase tracking-[0.2em] text-teal-700">Hospital overview</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Welcome Back, {session?.firstName || "Doctor"} {session?.lastName || ""} 👋
             </h1>
-            <Badge variant="teal" className="capitalize bg-white/10 border-white/20 text-teal-100">
+            <Badge variant="teal" className="capitalize bg-teal-50 border-teal-200 text-teal-800">
               {session?.roleName || session?.roleSlug?.replace("_", " ")}
             </Badge>
           </div>
-          <p className="relative text-xs text-slate-300 mt-2">
+          <p className="relative text-xs text-slate-500 mt-2">
             Jigyasa Super Speciality Hospital • Sector 62 Noida Campus • Active Department:{" "}
-            <strong className="text-white">{session?.departmentName || "Executive Administration"}</strong>
+            <strong className="text-slate-700">{session?.departmentName || "Executive Administration"}</strong>
           </p>
         </div>
 
         <div className="relative flex items-center gap-2">
           <Link
             href="/admin/wards-beds"
-            className="px-3 py-2 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition-colors"
+            className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
           >
             Visual Bed Board
           </Link>
           <Link
             href="/security/audit-logs"
-            className="px-3 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-xs font-semibold text-slate-950 shadow-xs transition-colors"
+            className="px-3 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-xs font-semibold text-white shadow-xs transition-colors"
           >
             Audit Trail
           </Link>
@@ -175,11 +161,11 @@ export default async function DashboardPage() {
       </div>
 
       {/* Top 6 High-Density KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {topStats.map((stat, i) => {
           const Icon = stat.icon;
           return (
-            <Card key={i} className="p-4 flex flex-col justify-between hover:-translate-y-0.5 transition-transform">
+            <Card key={i} className="p-4 flex flex-col justify-between rounded-2xl border-slate-100 shadow-[0_8px_24px_rgba(19,73,92,0.05)] hover:-translate-y-0.5 transition-transform">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                   {stat.title}

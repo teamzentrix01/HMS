@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { GlobalPatientHeader } from "@/components/layout/global-patient-header";
+import { OpdActionDrawer } from "@/components/opd/opd-action-drawer";
 import {
   Stethoscope,
   HeartPulse,
@@ -358,6 +359,7 @@ export default function DoctorConsultationWorkspacePage({ params }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* LEFT COLUMN: Patient Summary (3 cols) */}
         <div className="lg:col-span-3 space-y-4">
+          <OpdActionDrawer patient={patient} encounter={encounter} />
           {/* Vitals Card */}
           <Card>
             <CardHeader className="py-3 px-4">

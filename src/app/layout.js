@@ -3,6 +3,11 @@ import "./globals.css";
 export const metadata = {
   title: "JIGYASA HMS - Jigyasa Super Speciality Hospital",
   description: "Enterprise Multi-Department Hospital Management System",
+  icons: {
+    icon: "/jigyasa-mark.svg",
+    shortcut: "/jigyasa-mark.svg",
+    apple: "/jigyasa-mark.svg",
+  },
 };
 
 export default function RootLayout({ children }) {

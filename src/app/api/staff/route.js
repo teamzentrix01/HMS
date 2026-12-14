@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { users, roles, departmentAssignments, departments, staffCredentials } from "@/db/schema";
+import { users, roles, departmentAssignments, departments, staffCredentials, permissions, userPermissionOverrides } from "@/db/schema";
 import { eq, desc, and, or, ilike, sql } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
 import { hashPassword } from "@/lib/auth/passwords";
@@ -85,12 +85,16 @@ export async function GET(request) {
     const credentialsList = await db.select().from(staffCredentials);
     const rolesList = await db.select().from(roles).orderBy(roles.name);
     const departmentsList = await db.select().from(departments).orderBy(departments.name);
+    const permissionsList = await db.select().from(permissions).orderBy(permissions.module, permissions.action, permissions.resource);
+    const overridesList = await db.select().from(userPermissionOverrides);
 
     return NextResponse.json({
       staff: staffList,
       credentials: credentialsList,
       roles: rolesList,
       departments: departmentsList,
+      permissions: permissionsList,
+      permissionOverrides: overridesList,
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -116,6 +120,7 @@ export async function POST(request) {
       employeeId,
       specialization,
       designation,
+      copyPermissionsFromUserId,
     } = await request.json();
 
     if (!email || !username || !password || !firstName || !lastName || !roleId) {
@@ -151,6 +156,35 @@ export async function POST(request) {
       });
     }
 
+    if (copyPermissionsFromUserId && parseInt(copyPermissionsFromUserId, 10) !== newUserId) {
+      const [sourceUser] = await db
+        .select({ roleId: users.roleId })
+        .from(users)
+        .where(eq(users.id, parseInt(copyPermissionsFromUserId, 10)));
+      const sourceRolePermissions = sourceUser
+        ? await db.select({ permissionId: rolePermissions.permissionId }).from(rolePermissions).where(eq(rolePermissions.roleId, sourceUser.roleId))
+        : [];
+      const sourceOverrides = await db
+        .select()
+        .from(userPermissionOverrides)
+        .where(eq(userPermissionOverrides.userId, parseInt(copyPermissionsFromUserId, 10)));
+      const copiedPermissions = new Map(sourceRolePermissions.map((permission) => [permission.permissionId, true]));
+      sourceOverrides.forEach((permission) => {
+        if (permission.granted) copiedPermissions.set(permission.permissionId, true);
+        else copiedPermissions.delete(permission.permissionId);
+      });
+      if (copiedPermissions.size > 0) {
+        await db.insert(userPermissionOverrides).values(
+          Array.from(copiedPermissions.keys()).map((permissionId) => ({
+            userId: newUserId,
+            permissionId,
+            granted: true,
+            assignedById: session.id,
+          }))
+        ).onConflictDoNothing();
+      }
+    }
+
     await logAuditEvent({
       userId: session.id,
       userEmail: session.email,
@@ -159,7 +193,7 @@ export async function POST(request) {
       module: "SECURITY",
       resource: "StaffUser",
       resourceId: String(newUserId),
-      afterState: { email, username, firstName, lastName, roleId },
+      afterState: { email, username, firstName, lastName, roleId, copyPermissionsFromUserId: copyPermissionsFromUserId || null },
       reason: `Provisioned new hospital staff member: ${firstName} ${lastName}`,
     });
 

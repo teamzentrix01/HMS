@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { users, roles, departmentAssignments, departments } from "@/db/schema";
+import { users, roles, departmentAssignments, departments, permissions, rolePermissions, userPermissionOverrides } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import { verifyPassword } from "@/lib/auth/passwords";
 import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
@@ -36,6 +36,7 @@ export async function POST(request) {
       .where(
         or(
           eq(users.email, email.toLowerCase().trim()),
+          eq(users.username, email.toLowerCase().trim()),
           eq(users.employeeId, email.trim().toUpperCase())
         )
       )
@@ -79,6 +80,22 @@ export async function POST(request) {
 
     const primaryDept = deptResult[0] || {};
 
+    const rolePermissionRows = await db
+      .select({ module: permissions.module, action: permissions.action, resource: permissions.resource })
+      .from(rolePermissions)
+      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+      .where(eq(rolePermissions.roleId, user.roleId));
+    const overrideRows = await db
+      .select({ module: permissions.module, action: permissions.action, resource: permissions.resource, granted: userPermissionOverrides.granted })
+      .from(userPermissionOverrides)
+      .innerJoin(permissions, eq(userPermissionOverrides.permissionId, permissions.id))
+      .where(eq(userPermissionOverrides.userId, user.id));
+    const permissionMap = new Map(rolePermissionRows.map((p) => [`${p.module}:${p.action}:${p.resource}`, true]));
+    overrideRows.forEach((p) => {
+      const key = `${p.module}:${p.action}:${p.resource}`;
+      if (p.granted) permissionMap.set(key, true); else permissionMap.delete(key);
+    });
+
     const sessionPayload = {
       id: user.id,
       email: user.email,
@@ -91,6 +108,7 @@ export async function POST(request) {
       departmentId: primaryDept.departmentId || null,
       departmentName: primaryDept.departmentName || null,
       departmentCode: primaryDept.departmentCode || null,
+      permissions: Array.from(permissionMap.keys()),
     };
 
     const token = await createSessionToken(sessionPayload);

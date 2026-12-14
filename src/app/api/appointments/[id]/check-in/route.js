@@ -32,6 +32,7 @@ export async function POST(request, { params }) {
         doctorId: appointments.doctorId,
         status: appointments.status,
         chiefComplaint: appointments.chiefComplaint,
+      triageLevel: appointments.triageLevel,
         deptCode: departments.code,
         uhid: patients.uhid,
         firstName: patients.firstName,
@@ -72,7 +73,7 @@ export async function POST(request, { params }) {
         departmentId: appt.departmentId,
         doctorId: appt.doctorId,
         status: "WAITING",
-        triageLevel: "GREEN",
+        triageLevel: appt.triageLevel || "GREEN",
         chiefComplaint: appt.chiefComplaint || "OPD Consultation",
         arrivalTime: new Date(),
       })
@@ -133,6 +134,7 @@ export async function POST(request, { params }) {
       success: true,
       tokenNumber,
       encounterId: encounter.id,
+      opdNumber: encounter.encounterNumber,
       status: "WAITING",
     });
   } catch (err) {

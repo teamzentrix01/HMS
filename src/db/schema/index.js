@@ -10,4 +10,5 @@ export * from "./diagnostics.js";
 export * from "./inventory.js";
 export * from "./pharmacy.js";
 export * from "./ipd.js";
+export * from "./opd-masters.js";
 

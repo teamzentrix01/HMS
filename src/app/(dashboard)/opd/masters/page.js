@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Building2, ChevronRight, ClipboardList, CreditCard, Database, Layers3, Pencil, Plus, Search, Save, Stethoscope, Trash2, UsersRound, X } from "lucide-react";
+
+const tabs = [
+  { id: "overview", label: "Master overview", icon: Database },
+  { id: "clinical", label: "Departments & doctors", icon: Stethoscope },
+  { id: "services", label: "Services", icon: Layers3 },
+  { id: "billing", label: "Tariffs & billing", icon: CreditCard },
+  { id: "reference", label: "Patient & visit rules", icon: ClipboardList },
+];
+
+const categories = ["GENERAL", "CASH", "CREDIT", "PACKAGE", "AYUSHMAN", "TPA / INSURANCE", "GOVERNMENT"];
+const visitTypes = ["NEW CONSULTATION", "FOLLOW-UP", "REVIEW", "EMERGENCY", "INVESTIGATION ONLY", "PROCEDURE"];
+
+export default function OpdMastersPage() {
+  const [activeTab, setActiveTab] = useState("overview");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState({ departments: [], services: [], tariffs: [], staff: [] });
+  const [rules, setRules] = useState({ categories, visitTypes, paymentModes: ["CASH", "CARD", "UPI", "NEFT", "CHEQUE / DD", "CREDIT", "TPA / INSURANCE"], clinicalReferences: ["Diagnosis library", "Chief complaints", "Allergy categories", "Follow-up advice", "Prescription profiles"] });
+  const [editingRules, setEditingRules] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState(rules);
+  const [ruleMessage, setRuleMessage] = useState("");
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/admin/departments").then((res) => res.json()),
+      fetch("/api/admin/services-tariffs").then((res) => res.json()),
+      fetch("/api/staff").then((res) => res.json()),
+    ]).then(([departments, services, staff]) => {
+      setData({
+        departments: departments.departments || [],
+        services: services.services || [],
+        tariffs: services.tariffs || [],
+        staff: staff.staff || [],
+      });
+    }).catch(() => setData({ departments: [], services: [], tariffs: [], staff: [] }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/opd/masters/rules").then((res) => res.json()).then((result) => {
+      if (result.categories) {
+        setRules(result);
+        setRuleDraft(result);
+      }
+    }).catch(() => undefined);
+  }, []);
+
+  const saveRules = async () => {
+    setRuleMessage("");
+    const response = await fetch("/api/opd/masters/rules", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ruleDraft) });
+    const result = await response.json();
+    if (!response.ok) {
+      setRuleMessage(result.error || "Unable to save rules.");
+      return;
+    }
+    setRules(ruleDraft);
+    setEditingRules(false);
+    setRuleMessage("Rules saved successfully.");
+  };
+
+  const doctors = useMemo(() => data.staff.filter((item) => ["doctor", "resident_doctor", "emergency_doctor"].includes(item.roleSlug)), [data.staff]);
+  const filteredServices = useMemo(() => data.services.filter((service) => {
+    const query = search.trim().toLowerCase();
+    return !query || `${service.name} ${service.code} ${service.category} ${service.departmentName || ""}`.toLowerCase().includes(query);
+  }).slice(0, 100), [data.services, search]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-teal-700"><Link href="/opd" className="hover:underline">OPD Workbench</Link><ChevronRight className="h-3.5 w-3.5" /> Masters</div>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">OPD Masters</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Configure the reference data used by registration, queue, consultation, orders and billing from one controlled workspace.</p>
+        </div>
+        <div className="flex gap-2">
+          <Link className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50" href="/admin/departments">Manage departments</Link>
+          <Link className="inline-flex h-8 items-center justify-center rounded-lg border border-teal-800 bg-teal-700 px-3 text-xs font-semibold text-white shadow-sm hover:bg-teal-800" href="/admin/services-tariffs">Manage services & tariffs</Link>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-2 md:grid-cols-5">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          return <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${activeTab === tab.id ? "bg-teal-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}><Icon className="h-4 w-4" />{tab.label}</button>;
+        })}
+      </div>
+
+      {activeTab === "overview" && <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <MasterCard icon={UsersRound} title="Patient categories" value={categories.length} description="Active OPD payer categories" tone="teal" />
+          <MasterCard icon={Building2} title="Departments" value={data.departments.length} description="Clinical and diagnostic units" tone="blue" />
+          <MasterCard icon={Stethoscope} title="Consultants" value={doctors.length} description="Available OPD clinicians" tone="violet" />
+          <MasterCard icon={Layers3} title="Services" value={data.services.length} description="Searchable chargeable services" tone="amber" />
+        </div>
+        <Card><CardContent className="grid gap-4 p-5 md:grid-cols-2">
+          <MasterGroup title="Clinical masters" items={["Departments", "Consultant doctors", "Service heads & services", "Diagnosis library"]} onSelect={(item) => setActiveTab(item === "Departments" || item === "Consultant doctors" ? "clinical" : "services")} />
+          <MasterGroup title="Registration & billing masters" items={["Patient category", "Visit type", "Payment mode", "Tariff and discount rules"]} onSelect={(item) => setActiveTab(item.includes("Tariff") ? "billing" : "reference")} />
+        </CardContent></Card>
+        <div className="rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-900"><p className="font-bold">Legacy HIS mapping policy</p><p className="mt-1 text-teal-800">Existing source IDs remain preserved for historical OPD records. Inactive or duplicate legacy masters are hidden from new workflows, not deleted.</p></div>
+      </>}
+
+      {activeTab === "clinical" && <MasterTable title="Departments" subtitle="Department, consultant and service ownership used by OPD queue" headers={["Name", "Code", "Type", "Status"]} rows={data.departments.map((item) => [item.name, item.code, item.type, item.isActive ? "Active" : "Inactive"])} empty={loading ? "Loading departments…" : "No departments found."} />}
+      {activeTab === "clinical" && <MasterTable title="Consultant doctors" subtitle="OPD clinicians are sourced from the staff and role directory" headers={["Name", "Role", "Department", "Status"]} rows={doctors.filter((item) => !search || `${item.firstName} ${item.lastName} ${item.roleName || ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 100).map((item) => [`${item.firstName || ""} ${item.lastName || ""}`.trim(), item.roleName || item.roleSlug, item.departmentName || "Unassigned", item.status || "ACTIVE"])} empty={loading ? "Loading consultants…" : "No consultants found."} />}
+
+      {activeTab === "services" && <Card><CardContent className="p-0"><div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-slate-900">OPD service catalog</h2><p className="text-xs text-slate-500">Search by service head, code or department. Only active services should be used for new orders.</p></div><div className="relative w-full sm:w-80"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search service or code…" className="pl-9" /></div></div><Table><TableHeader><TableRow><TableHead>Code</TableHead><TableHead>Service</TableHead><TableHead>Category</TableHead><TableHead>Department</TableHead><TableHead>Base rate</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>{filteredServices.map((item) => <TableRow key={item.id}><TableCell className="font-mono text-xs text-teal-800">{item.code}</TableCell><TableCell className="font-semibold">{item.name}</TableCell><TableCell><Badge variant="teal">{item.category}</Badge></TableCell><TableCell className="text-xs text-slate-600">{item.departmentName || "General services"}</TableCell><TableCell className="font-semibold">₹{Number(item.basePrice || 0).toLocaleString("en-IN")}</TableCell><TableCell><Badge variant={item.isActive ? "success" : "outline"}>{item.isActive ? "Active" : "Inactive"}</Badge></TableCell></TableRow>)}{!filteredServices.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-sm text-slate-400">{loading ? "Loading services…" : "No services found."}</TableCell></TableRow>}</TableBody></Table></CardContent></Card>}
+
+      {activeTab === "billing" && <Card><CardContent className="p-5"><h2 className="font-bold text-slate-900">OPD tariff and billing rules</h2><p className="mt-1 text-sm text-slate-500">Tariff plans are managed centrally and applied as a rate snapshot when a bill is finalized.</p><div className="mt-5 overflow-hidden rounded-lg border border-slate-200"><Table><TableHeader><TableRow><TableHead>Plan</TableHead><TableHead>Configured rates</TableHead><TableHead>Use in OPD</TableHead></TableRow></TableHeader><TableBody>{data.tariffs.slice(0, 100).map((item) => <TableRow key={item.id}><TableCell className="font-semibold">{item.planName}</TableCell><TableCell>{data.services.find((service) => service.id === item.serviceId)?.name || `Service #${item.serviceId}`} — ₹{Number(item.rate || 0).toLocaleString("en-IN")}</TableCell><TableCell><Badge variant={item.isActive ? "success" : "outline"}>{item.isActive ? "Active" : "Inactive"}</Badge></TableCell></TableRow>)}{!data.tariffs.length && <TableRow><TableCell colSpan={3} className="py-10 text-center text-sm text-slate-400">No tariff rows configured yet.</TableCell></TableRow>}</TableBody></Table></div></CardContent></Card>}
+
+      {activeTab === "reference" && <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div><h2 className="font-bold text-slate-900">Patient & visit rules</h2><p className="text-xs text-slate-500">Changes apply to new OPD registrations only. Historical bills and visits remain unchanged.</p></div>
+          <div className="flex items-center gap-2">{ruleMessage && <span className="text-xs font-semibold text-emerald-700">{ruleMessage}</span>}{editingRules ? <><button type="button" onClick={() => { setRuleDraft(rules); setEditingRules(false); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700"><X className="h-3.5 w-3.5" /> Cancel</button><button type="button" onClick={saveRules} className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white"><Save className="h-3.5 w-3.5" /> Save changes</button></> : <button type="button" onClick={() => { setRuleDraft(rules); setEditingRules(true); setRuleMessage(""); }} className="inline-flex items-center gap-1 rounded-lg border border-teal-700 px-3 py-2 text-xs font-semibold text-teal-800"><Pencil className="h-3.5 w-3.5" /> Edit rules</button>}</div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2"><ReferenceCard title="Patient categories" items={editingRules ? ruleDraft.categories : rules.categories} description="Used for payer selection, eligibility and billing context." editable={editingRules} onChange={(items) => setRuleDraft((current) => ({ ...current, categories: items }))} /><ReferenceCard title="Visit types" items={editingRules ? ruleDraft.visitTypes : rules.visitTypes} description="Used during appointment and walk-in OPD registration." editable={editingRules} onChange={(items) => setRuleDraft((current) => ({ ...current, visitTypes: items }))} /><ReferenceCard title="Payment modes" items={editingRules ? ruleDraft.paymentModes : rules.paymentModes} description="Available in the billing drawer and receipt flow." editable={editingRules} onChange={(items) => setRuleDraft((current) => ({ ...current, paymentModes: items }))} /><ReferenceCard title="Clinical reference" items={editingRules ? ruleDraft.clinicalReferences : rules.clinicalReferences} description="Clinical masters remain available from the consultation workspace." editable={editingRules} onChange={(items) => setRuleDraft((current) => ({ ...current, clinicalReferences: items }))} /></div>
+      </div>}
+    </div>
+  );
+}
+
+function MasterCard({ icon: Icon, title, value, description, tone }) { return <Card><CardContent className="flex items-center gap-3 p-4"><div className={`rounded-xl p-3 ${tone === "teal" ? "bg-teal-50 text-teal-700" : tone === "blue" ? "bg-blue-50 text-blue-700" : tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-amber-50 text-amber-700"}`}><Icon className="h-5 w-5" /></div><div><p className="text-2xl font-bold text-slate-900">{value}</p><p className="text-xs font-bold text-slate-700">{title}</p><p className="text-[11px] text-slate-500">{description}</p></div></CardContent></Card>; }
+function MasterGroup({ title, items, onSelect }) { return <div className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold text-slate-900">{title}</h3><div className="mt-3 space-y-1">{items.map((item) => <button key={item} type="button" onClick={() => onSelect(item)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-600 hover:bg-teal-50 hover:text-teal-800"><span>{item}</span><ChevronRight className="h-4 w-4" /></button>)}</div></div>; }
+function MasterTable({ title, subtitle, headers, rows, empty }) { return <Card><CardContent className="p-0"><div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-900">{title}</h2><p className="text-xs text-slate-500">{subtitle}</p></div><Table><TableHeader><TableRow>{headers.map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{rows.map((row, index) => <TableRow key={`${row[0]}-${index}`}>{row.map((cell, cellIndex) => <TableCell key={`${cell}-${cellIndex}`} className={cellIndex === 0 ? "font-semibold" : "text-xs text-slate-600"}>{cell}</TableCell>)}</TableRow>)}{!rows.length && <TableRow><TableCell colSpan={headers.length} className="py-10 text-center text-sm text-slate-400">{empty}</TableCell></TableRow>}</TableBody></Table></CardContent></Card>; }
+function ReferenceCard({ title, items, description, editable, onChange }) {
+  const [newItem, setNewItem] = useState("");
+  const addItem = () => { const value = newItem.trim(); if (!value || items.includes(value)) return; onChange([...items, value]); setNewItem(""); };
+  return <Card><CardContent className="p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-slate-900">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p></div>{editable && <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">Editing</span>}</div><div className="mt-4 flex flex-wrap gap-2">{items.map((item) => editable ? <span key={item} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">{item}<button type="button" aria-label={`Remove ${item}`} onClick={() => onChange(items.filter((value) => value !== item))} className="text-slate-400 hover:text-red-600"><Trash2 className="h-3 w-3" /></button></span> : <Badge key={item} variant="outline" className="bg-slate-50 px-3 py-1.5">{item}</Badge>)}</div>{editable && <div className="mt-4 flex gap-2"><Input value={newItem} onChange={(event) => setNewItem(event.target.value)} onKeyDown={(event) => event.key === "Enter" && addItem()} placeholder="Add a rule" className="h-8 text-xs" /><button type="button" onClick={addItem} className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"><Plus className="h-3.5 w-3.5" /> Add</button></div>}</CardContent></Card>;
+}
+

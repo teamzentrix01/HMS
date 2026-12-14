@@ -33,10 +33,9 @@ export async function GET() {
     });
   } catch (err) {
     console.error("Notifications GET error:", err);
-    return NextResponse.json(
-      { error: "Failed to fetch notifications" },
-      { status: 500 }
-    );
+    // Notification delivery must never block the clinical workspace when an older
+    // database copy has not received the optional notification table yet.
+    return NextResponse.json({ notifications: [], unreadCount: 0, degraded: true });
   }
 }
 

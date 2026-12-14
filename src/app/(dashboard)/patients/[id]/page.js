@@ -1,9 +1,12 @@
 "use client";
-import React, { useState, useEffect, use } from "react";
+import React, { useState, useEffect, use, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { GlobalPatientHeader } from "@/components/layout/global-patient-header";
 import {
@@ -19,22 +22,30 @@ import {
   ShieldCheck,
   FileCheck,
   ArrowRight,
+  Pencil,
 } from "lucide-react";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 export default function PatientLongitudinalProfilePage({ params }) {
   const unwrappedParams = use(params);
   const patientId = unwrappedParams.id;
+  const searchParams = useSearchParams();
+  const openedFromDirectory = useRef(false);
 
   const [data, setData] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [isLoading, setIsLoading] = useState(true);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editForm, setEditForm] = useState({ firstName: "", lastName: "", phone: "", email: "", address: "", city: "", state: "", pincode: "", emergencyContactName: "", emergencyContactPhone: "" });
 
   const fetchProfile = async () => {
     try {
       const res = await fetch(`/api/patients/${patientId}`);
       const d = await res.json();
       setData(d);
+      if (d.patient) setEditForm((current) => ({ ...current, firstName: d.patient.firstName || "", lastName: d.patient.lastName || "", phone: d.patient.phone || "", email: d.patient.email || "", address: d.patient.address || "", city: d.patient.city || "", state: d.patient.state || "", pincode: d.patient.pincode || "", emergencyContactName: d.patient.emergencyContactName || "", emergencyContactPhone: d.patient.emergencyContactPhone || "" }));
     } catch (err) {
       console.error(err);
     } finally {
@@ -45,6 +56,30 @@ export default function PatientLongitudinalProfilePage({ params }) {
   useEffect(() => {
     fetchProfile();
   }, [patientId]);
+
+  useEffect(() => {
+    if (!openedFromDirectory.current && searchParams.get("edit") === "1" && data?.patient) {
+      openedFromDirectory.current = true;
+      setIsEditOpen(true);
+    }
+  }, [data, searchParams]);
+
+  const savePatient = async (event) => {
+    event.preventDefault();
+    setEditError("");
+    setIsSaving(true);
+    try {
+      const res = await fetch(`/api/patients/${patientId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(editForm) });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Unable to update patient");
+      setIsEditOpen(false);
+      await fetchProfile();
+    } catch (error) {
+      setEditError(error.message);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   if (isLoading) {
     return <div className="p-8 text-center text-xs text-slate-500">Loading Patient Electronic Health Record...</div>;
@@ -92,6 +127,9 @@ export default function PatientLongitudinalProfilePage({ params }) {
           >
             <Calendar className="w-3.5 h-3.5" /> Book OPD Appointment
           </Link>
+          <button type="button" onClick={() => { setEditError(""); setIsEditOpen(true); }} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50">
+            <Pencil className="h-3.5 w-3.5 text-teal-600" /> Edit Patient
+          </button>
           <Link
             href={`/vitals?patientId=${patient.id}`}
             className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5"
@@ -134,6 +172,18 @@ export default function PatientLongitudinalProfilePage({ params }) {
           );
         })}
       </div>
+
+      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Patient Details" description={`Update demographics for ${patient.uhid}. Clinical history and UHID remain unchanged.`}>
+        <form onSubmit={savePatient} className="space-y-4">
+          {editError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{editError}</div>}
+          <div className="grid grid-cols-2 gap-3"><Input label="First Name" required value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value.replace(/[^A-Za-z .'-]/g, "") })} /><Input label="Last Name" required value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value.replace(/[^A-Za-z .'-]/g, "") })} /></div>
+          <div className="grid grid-cols-2 gap-3"><Input label="Mobile" required maxLength={10} value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} /><Input label="Email" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></div>
+          <Input label="Address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} />
+          <div className="grid grid-cols-3 gap-3"><Input label="City" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} /><Input label="State" value={editForm.state} onChange={(e) => setEditForm({ ...editForm, state: e.target.value })} /><Input label="Pincode" maxLength={6} value={editForm.pincode} onChange={(e) => setEditForm({ ...editForm, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} /></div>
+          <div className="grid grid-cols-2 gap-3"><Input label="Emergency Contact" value={editForm.emergencyContactName} onChange={(e) => setEditForm({ ...editForm, emergencyContactName: e.target.value })} /><Input label="Emergency Phone" maxLength={10} value={editForm.emergencyContactPhone} onChange={(e) => setEditForm({ ...editForm, emergencyContactPhone: e.target.value.replace(/\D/g, "").slice(0, 10) })} /></div>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setIsEditOpen(false)}>Cancel</Button><Button type="submit" size="sm" isLoading={isSaving}>Save changes</Button></div>
+        </form>
+      </Modal>
 
       {/* Tab 1: Clinical Overview */}
       {activeTab === "overview" && (

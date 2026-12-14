@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, boolean, numeric, date } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, boolean, numeric, date, jsonb } from "drizzle-orm/pg-core";
 import { departments } from "./hospital.js";
 import { users } from "./rbac.js";
 
@@ -18,6 +18,39 @@ export const patients = pgTable("patients", {
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelation: text("emergency_contact_relation"),
   nationalIdNumber: text("national_id_number"), // Aadhaar / National ID
+  title: text("title"),
+  fatherHusbandName: text("father_husband_name"),
+  motherName: text("mother_name"),
+  anniversaryYear: text("anniversary_year"),
+  anniversaryDate: date("anniversary_date"),
+  religion: text("religion"),
+  patientCategory: text("patient_category").default("GENERAL"),
+  proName: text("pro_name"),
+  referredBy: text("referred_by"),
+  maritalStatus: text("marital_status"),
+  department: text("department"),
+  consultantDoctor: text("consultant_doctor"),
+  houseNoStreet: text("house_no_street"),
+  areaColony: text("area_colony"),
+  landmark: text("landmark"),
+  country: text("country").default("INDIA"),
+  state: text("state").default("Uttar Pradesh"),
+  pincode: text("pincode"),
+  phoneNumber: text("phone_number"),
+  registrationCharges: numeric("registration_charges", { precision: 10, scale: 2 }).default("0"),
+  consultationCharges: numeric("consultation_charges", { precision: 10, scale: 2 }).default("0"),
+  discountPercent: numeric("discount_percent", { precision: 5, scale: 2 }).default("0"),
+  discountAmount: numeric("discount_amount", { precision: 10, scale: 2 }).default("0"),
+  netAmount: numeric("net_amount", { precision: 10, scale: 2 }).default("0"),
+  paidAmount: numeric("paid_amount", { precision: 10, scale: 2 }).default("0"),
+  balanceAmount: numeric("balance_amount", { precision: 10, scale: 2 }).default("0"),
+  patientType: text("patient_type"),
+  complaint: text("complaint"),
+  remarks: text("remarks"),
+  tidNumber: text("tid_number"),
+  paymentType: text("payment_type").default("CASH"),
+  redirectTo: text("redirect_to").default("NONE"),
+  isNonOpd: boolean("is_non_opd").default(false).notNull(),
   status: text("status").default("ACTIVE").notNull(), // ACTIVE, INACTIVE, DECEASED
   mergedWithUhid: text("merged_with_uhid"),
   isUnknownEmergency: boolean("is_unknown_emergency").default(false).notNull(),
@@ -43,6 +76,20 @@ export const patientConditions = pgTable("patient_conditions", {
   status: text("status").default("ACTIVE").notNull(), // ACTIVE, RESOLVED, CHRONIC
   diagnosedAt: timestamp("diagnosed_at").defaultNow().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Contextual OPD activities that belong to a patient/visit but do not need a separate navigation module.
+export const opdActivities = pgTable("opd_activities", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").references(() => patients.id).notNull(),
+  encounterId: integer("encounter_id").references(() => encounters.id),
+  activityType: text("activity_type").notNull(), // FOLLOW_UP, SERVICE_ADVICE, VACCINATION, CERTIFICATE, DOCUMENT, BILLING
+  title: text("title").notNull(),
+  details: jsonb("details").default({}).notNull(),
+  status: text("status").default("ACTIVE").notNull(),
+  createdById: integer("created_by_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const encounters = pgTable("encounters", {
@@ -75,6 +122,16 @@ export const appointments = pgTable("appointments", {
   tokenNumber: text("token_number"), // e.g. "CARD-001"
   chiefComplaint: text("chief_complaint"),
   notes: text("notes"),
+  visitPurpose: text("visit_purpose"),
+  symptoms: text("symptoms"),
+  referringDoctor: text("referring_doctor"),
+  patientType: text("patient_type").default("NEW"),
+  payerCategory: text("payer_category").default("GENERAL"),
+  paymentMode: text("payment_mode").default("CASH"),
+  estimatedAmount: numeric("estimated_amount", { precision: 10, scale: 2 }).default("0"),
+  discountAmount: numeric("discount_amount", { precision: 10, scale: 2 }).default("0"),
+  triageLevel: text("triage_level").default("GREEN"),
+  specialInstructions: text("special_instructions"),
   checkedInAt: timestamp("checked_in_at"),
   consultationStartedAt: timestamp("consultation_started_at"),
   consultationEndedAt: timestamp("consultation_ended_at"),

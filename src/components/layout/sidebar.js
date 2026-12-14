@@ -23,12 +23,17 @@ import {
   HeartPulse,
   Scan,
   Boxes,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Sidebar({ user }) {
   const pathname = usePathname();
   const role = user?.roleSlug || "hospital_admin";
+  const [openMenus, setOpenMenus] = React.useState({
+    "OPD Masters": pathname.startsWith("/opd/masters"),
+    Reports: pathname.startsWith("/opd/reports"),
+  });
 
   const getNavItems = () => {
     // 1. Super Admin & Hospital Admin
@@ -46,6 +51,28 @@ export function Sidebar({ user }) {
             { label: "Patient Directory", href: "/patients", icon: Users },
             { label: "Appointments & Queue", href: "/appointments", icon: Calendar },
             { label: "OPD Consultations", href: "/opd", icon: Stethoscope },
+            {
+              label: "OPD Masters",
+              href: "/opd/masters",
+              icon: Layers,
+              children: [
+                { label: "Master overview", href: "/opd/masters" },
+                { label: "Departments & doctors", href: "/admin/departments" },
+                { label: "Services & tariffs", href: "/admin/services-tariffs" },
+                { label: "Patient & visit rules", href: "/opd/masters" },
+              ],
+            },
+            {
+              label: "Reports",
+              href: "/opd/reports",
+              icon: FileText,
+              children: [
+                { label: "OPD clinical reports", href: "/opd/reports?group=clinical&report=activity" },
+                { label: "Financial & collection", href: "/opd/reports?group=financial&report=collection" },
+                { label: "Doctor & master reports", href: "/opd/reports?group=doctor&report=doctorCount" },
+                { label: "Registration & audit", href: "/opd/reports?group=governance&report=patientRegister" },
+              ],
+            },
             { label: "Inpatient Care (IPD)", href: "/ipd", icon: BedDouble },
             { label: "Vitals Worklist", href: "/vitals", icon: HeartPulse },
           ],
@@ -95,6 +122,16 @@ export function Sidebar({ user }) {
           items: [
             { label: "Doctor Dashboard", href: "/dashboard", icon: LayoutDashboard },
             { label: "OPD Consultation Queue", href: "/opd", icon: Stethoscope },
+            {
+              label: "OPD Masters",
+              href: "/opd/masters",
+              icon: Layers,
+              children: [
+                { label: "Master overview", href: "/opd/masters" },
+                { label: "Departments & doctors", href: "/admin/departments" },
+                { label: "Services & tariffs", href: "/admin/services-tariffs" },
+              ],
+            },
             { label: "Inpatient Ward Rounds", href: "/ipd", icon: BedDouble },
             { label: "Patient Records", href: "/patients", icon: Users },
             { label: "Staff Directory", href: "/staff", icon: Users },
@@ -153,6 +190,17 @@ export function Sidebar({ user }) {
             { label: "Patient Directory", href: "/patients", icon: Users },
             { label: "Staff & Doctor Directory", href: "/staff", icon: Users },
             { label: "Appointments & Tokens", href: "/appointments", icon: Calendar },
+            { label: "OPD Workbench", href: "/opd", icon: Stethoscope },
+            {
+              label: "OPD Masters",
+              href: "/opd/masters",
+              icon: Layers,
+              children: [
+                { label: "Master overview", href: "/opd/masters" },
+                { label: "Departments & doctors", href: "/admin/departments" },
+                { label: "Services & tariffs", href: "/admin/services-tariffs" },
+              ],
+            },
             { label: "Bed Availability", href: "/admin/wards-beds", icon: BedDouble },
             { label: "Notifications", href: "/notifications", icon: Bell },
           ],
@@ -221,52 +269,80 @@ export function Sidebar({ user }) {
   const mobileItems = navGroups.flatMap((group) => group.items).slice(0, 4);
 
   return (
-    <aside className="dashboard-shell-sidebar w-64 bg-[#0b172a] text-slate-300 flex flex-col shrink-0 border-r border-slate-800 select-none transition-[width] duration-200">
+    <aside className="dashboard-shell-sidebar smartcare-sidebar w-64 text-white flex flex-col shrink-0 select-none transition-[width] duration-200">
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-5 border-b border-slate-800 gap-3 bg-slate-950">
-        <div className="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center text-white font-black text-lg tracking-wider shadow-md">
-          J
+      <div className="h-[4.5rem] flex items-center px-5 gap-3">
+        <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-[#08a4b1] font-black text-lg tracking-wider shadow-md">
+          ✚
         </div>
         <div className="flex flex-col">
           <span className="sidebar-brand-copy font-bold text-sm tracking-wide text-white leading-tight">
-            JIGYASA HMS
+            HMS
           </span>
           <span className="sidebar-brand-copy text-[10px] text-teal-400 font-medium tracking-wider uppercase">
-            Super Speciality Hospital
+            SmartCare
           </span>
         </div>
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
         {navGroups.map((group, idx) => (
           <div key={idx} className="space-y-1">
-            <h4 className="sidebar-category px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+            <h4 className="sidebar-category px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
               {group.category}
             </h4>
             <div className="space-y-0.5 pt-1">
               {group.items.map((item) => {
                 const Icon = item.icon;
+                const hasChildren = item.children?.length > 0;
                 const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                const isExpanded = Boolean(openMenus[item.label]) || isActive;
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-all group",
-                      isActive
-                        ? "bg-teal-700/80 text-white shadow-xs font-semibold"
-                        : "text-slate-300 hover:text-white hover:bg-slate-800/60"
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "w-4 h-4 shrink-0 transition-colors",
-                        isActive ? "text-teal-300" : "text-slate-400 group-hover:text-teal-400"
+                  <div key={item.href}>
+                    <div className="flex items-center">
+                      <Link
+                        href={item.href}
+                        data-active={isActive ? "true" : "false"}
+                        className={cn(
+                          "flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-all group",
+                          isActive ? "text-white shadow-xs font-semibold" : "text-white/80 hover:text-white"
+                        )}
+                      >
+                        <Icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-white" : "text-white/75 group-hover:text-white")} />
+                        <span className="sidebar-label truncate">{item.label}</span>
+                      </Link>
+                      {hasChildren && (
+                        <button
+                          type="button"
+                          aria-label={`${isExpanded ? "Collapse" : "Expand"} ${item.label}`}
+                          onClick={() => setOpenMenus((current) => ({ ...current, [item.label]: !isExpanded }))}
+                          className="mr-1 rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                        >
+                          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", isExpanded && "rotate-180")} />
+                        </button>
                       )}
-                    />
-                    <span className="sidebar-label truncate">{item.label}</span>
-                  </Link>
+                    </div>
+                    {hasChildren && isExpanded && (
+                      <div className="ml-5 border-l border-white/20 pl-3 py-1 space-y-0.5">
+                        {item.children.map((child) => {
+                          const childActive = pathname === child.href;
+                          return (
+                            <Link
+                              key={`${item.label}-${child.href}-${child.label}`}
+                              href={child.href}
+                              className={cn(
+                                "block rounded-lg px-3 py-2 text-xs transition-colors",
+                                childActive ? "bg-white/15 font-semibold text-white" : "text-white/65 hover:bg-white/10 hover:text-white"
+                              )}
+                            >
+                              {child.label}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -275,8 +351,8 @@ export function Sidebar({ user }) {
       </nav>
 
       {/* Bottom Facility Status */}
-      <div className="p-3 border-t border-slate-800/80 bg-slate-950/60">
-        <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-slate-900 text-xs text-slate-400">
+      <div className="p-3 border-t border-white/15">
+        <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-white/10 text-xs text-white/80">
           <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="sidebar-status-copy truncate font-mono text-[11px]">System Online · PostgreSQL</span>
         </div>

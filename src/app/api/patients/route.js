@@ -75,6 +75,12 @@ export async function POST(request) {
       emergencyContactPhone,
       emergencyContactRelation,
       nationalIdNumber,
+      title, fatherHusbandName, motherName, anniversaryYear, anniversaryDate, religion,
+      patientCategory, proName, referredBy, maritalStatus, department, consultantDoctor,
+      houseNoStreet, areaColony, landmark, country, state, pincode, phoneNumber,
+      registrationCharges, consultationCharges, discountPercent, discountAmount,
+      netAmount, paidAmount, balanceAmount, patientType, complaint, remarks, tidNumber,
+      paymentType, redirectTo, isNonOpd,
       allergies = [],
       conditions = [],
       checkDuplicatesOnly = false,
@@ -85,6 +91,31 @@ export async function POST(request) {
         { error: "First Name, Last Name, Date of Birth, Gender, and Phone are mandatory." },
         { status: 400 }
       );
+    }
+
+    const namePattern = /^[A-Za-z][A-Za-z .'-]*$/;
+    const namedFields = [
+      ["First Name", firstName],
+      ["Last Name", lastName],
+      ["Father / Husband Name", fatherHusbandName],
+      ["Mother Name", motherName],
+      ["PRO Name", proName],
+    ];
+    const invalidName = namedFields.find(([, value]) => value && !namePattern.test(String(value).trim()));
+    if (invalidName) {
+      return NextResponse.json({ error: `${invalidName[0]} can contain letters, spaces, apostrophe, dot, or hyphen only.` }, { status: 400 });
+    }
+    if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
+      return NextResponse.json({ error: "Mobile number must be exactly 10 digits and start with 6, 7, 8, or 9." }, { status: 400 });
+    }
+    if (emergencyContactPhone && !/^[6-9]\d{9}$/.test(String(emergencyContactPhone).trim())) {
+      return NextResponse.json({ error: "Emergency contact phone must be exactly 10 digits and start with 6, 7, 8, or 9." }, { status: 400 });
+    }
+    if (phoneNumber && !/^[6-9]\d{9}$/.test(String(phoneNumber).trim())) {
+      return NextResponse.json({ error: "Alternate phone must be exactly 10 digits and start with 6, 7, 8, or 9." }, { status: 400 });
+    }
+    if (nationalIdNumber && !/^\d{12}$/.test(String(nationalIdNumber).trim())) {
+      return NextResponse.json({ error: "Aadhaar / National ID must contain exactly 12 digits." }, { status: 400 });
     }
 
     // 1. Duplicate Detection Check (Rule: Never create duplicate patient identities silently)
@@ -167,6 +198,39 @@ export async function POST(request) {
         emergencyContactPhone: emergencyContactPhone || null,
         emergencyContactRelation: emergencyContactRelation || null,
         nationalIdNumber: nationalIdNumber ? nationalIdNumber.trim() : null,
+        title: title || null,
+        fatherHusbandName: fatherHusbandName || null,
+        motherName: motherName || null,
+        anniversaryYear: anniversaryYear || null,
+        anniversaryDate: anniversaryDate || null,
+        religion: religion || null,
+        patientCategory: patientCategory || "GENERAL",
+        proName: proName || null,
+        referredBy: referredBy || null,
+        maritalStatus: maritalStatus || null,
+        department: department || null,
+        consultantDoctor: consultantDoctor || null,
+        houseNoStreet: houseNoStreet || null,
+        areaColony: areaColony || null,
+        landmark: landmark || null,
+        country: country || "INDIA",
+        state: state || "Uttar Pradesh",
+        pincode: pincode || null,
+        phoneNumber: phoneNumber || null,
+        registrationCharges: registrationCharges || "0",
+        consultationCharges: consultationCharges || "0",
+        discountPercent: discountPercent || "0",
+        discountAmount: discountAmount || "0",
+        netAmount: netAmount || "0",
+        paidAmount: paidAmount || "0",
+        balanceAmount: balanceAmount || "0",
+        patientType: patientType || null,
+        complaint: complaint || null,
+        remarks: remarks || null,
+        tidNumber: tidNumber || null,
+        paymentType: paymentType || "CASH",
+        redirectTo: redirectTo || "NONE",
+        isNonOpd: Boolean(isNonOpd),
         status: "ACTIVE",
       })
       .returning();

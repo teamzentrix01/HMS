@@ -6,6 +6,7 @@ import {
   departments,
   users,
   numberingRules,
+  encounters,
 } from "@/db/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -39,8 +40,19 @@ export async function GET(request) {
         tokenNumber: appointments.tokenNumber,
         chiefComplaint: appointments.chiefComplaint,
         notes: appointments.notes,
+        visitPurpose: appointments.visitPurpose,
+        symptoms: appointments.symptoms,
+        referringDoctor: appointments.referringDoctor,
+        patientType: appointments.patientType,
+        payerCategory: appointments.payerCategory,
+        paymentMode: appointments.paymentMode,
+        estimatedAmount: appointments.estimatedAmount,
+        discountAmount: appointments.discountAmount,
+        triageLevel: appointments.triageLevel,
+        specialInstructions: appointments.specialInstructions,
         checkedInAt: appointments.checkedInAt,
         encounterId: appointments.encounterId,
+        opdNumber: encounters.encounterNumber,
         patientName: sql`${patients.firstName} || ' ' || ${patients.lastName}`,
         patientUhid: patients.uhid,
         patientPhone: patients.phone,
@@ -53,6 +65,7 @@ export async function GET(request) {
       .innerJoin(patients, eq(appointments.patientId, patients.id))
       .innerJoin(departments, eq(appointments.departmentId, departments.id))
       .innerJoin(users, eq(appointments.doctorId, users.id))
+      .leftJoin(encounters, eq(appointments.encounterId, encounters.id))
       .orderBy(appointments.appointmentTime);
 
     const list = await query;
@@ -95,6 +108,16 @@ export async function POST(request) {
       visitType = "NEW",
       chiefComplaint,
       notes,
+      visitPurpose,
+      symptoms,
+      referringDoctor,
+      patientType = "NEW",
+      payerCategory = "GENERAL",
+      paymentMode = "CASH",
+      estimatedAmount = "0",
+      discountAmount = "0",
+      triageLevel = "GREEN",
+      specialInstructions,
     } = body;
 
     if (!patientId || !departmentId || !doctorId || !appointmentDate || !appointmentTime) {
@@ -143,6 +166,16 @@ export async function POST(request) {
         status: "SCHEDULED",
         chiefComplaint: chiefComplaint || null,
         notes: notes || null,
+        visitPurpose: visitPurpose || null,
+        symptoms: symptoms || null,
+        referringDoctor: referringDoctor || null,
+        patientType,
+        payerCategory,
+        paymentMode,
+        estimatedAmount: estimatedAmount || "0",
+        discountAmount: discountAmount || "0",
+        triageLevel,
+        specialInstructions: specialInstructions || null,
       })
       .returning();
 

@@ -37,7 +37,8 @@ export default function IpdManagementPage() {
   // Admission Modal State
   const [admitModalOpen, setAdmitModalOpen] = useState(false);
   const [admitForm, setAdmitForm] = useState({
-    patientId: "",
+    patientUhid: "",
+    sourceOpdNumber: "",
     departmentId: "2", // Cardiology default
     admittingDoctorId: "",
     primaryConsultantId: "",
@@ -73,6 +74,15 @@ export default function IpdManagementPage() {
 
   useEffect(() => {
     fetchData();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setAdmitForm((prev) => ({
+        ...prev,
+        patientUhid: params.get("patientUhid") || prev.patientUhid,
+        sourceOpdNumber: params.get("sourceOpdNumber") || prev.sourceOpdNumber,
+      }));
+      if (params.get("patientUhid") && params.get("sourceOpdNumber")) setAdmitModalOpen(true);
+    }
   }, []);
 
   const fetchData = async () => {
@@ -117,8 +127,8 @@ export default function IpdManagementPage() {
 
   // Submit Admission
   const handleAdmitSubmit = async () => {
-    if (!admitForm.patientId || !admitForm.wardId || !admitForm.bedId || !admitForm.provisionalDiagnosis) {
-      alert("Please fill all mandatory admission fields: Patient ID, Ward, Bed, and Diagnosis.");
+    if (!admitForm.patientUhid || !admitForm.wardId || !admitForm.bedId || !admitForm.provisionalDiagnosis || (admitForm.admissionSource === "OPD_REFERRAL" && !admitForm.sourceOpdNumber)) {
+      alert("Please fill UHID, originating OPD visit, Ward, Bed, and Diagnosis.");
       return;
     }
 
@@ -424,6 +434,11 @@ export default function IpdManagementPage() {
                       <span className="font-mono text-xs px-2 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-md">
                         {adm.admissionNumber}
                       </span>
+                      {adm.sourceOpdNumber && (
+                        <span className="font-mono text-xs px-2 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                          {adm.sourceOpdNumber}
+                        </span>
+                      )}
                       <Badge variant={adm.status === "ADMITTED" ? "success" : "secondary"}>
                         {adm.status}
                       </Badge>
@@ -510,12 +525,12 @@ export default function IpdManagementPage() {
             <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Patient ID (Select Patient)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Patient UHID *</label>
                   <input
-                    type="number"
-                    placeholder="e.g. 1 (Rajesh Sharma)"
-                    value={admitForm.patientId}
-                    onChange={(e) => setAdmitForm({ ...admitForm, patientId: e.target.value })}
+                    type="text"
+                    placeholder="e.g. JGY-2026-00001"
+                    value={admitForm.patientUhid}
+                    onChange={(e) => setAdmitForm({ ...admitForm, patientUhid: e.target.value })}
                     className="w-full p-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 font-semibold"
                   />
                 </div>
@@ -533,6 +548,18 @@ export default function IpdManagementPage() {
                     <option value="EXTERNAL_TRANSFER">External Hospital Transfer</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Originating OPD Visit ID {admitForm.admissionSource === "OPD_REFERRAL" ? "*" : ""}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. ENC-2026-00001"
+                  value={admitForm.sourceOpdNumber}
+                  onChange={(e) => setAdmitForm({ ...admitForm, sourceOpdNumber: e.target.value })}
+                  className="w-full p-2.5 border border-slate-300 rounded-lg text-sm text-slate-900"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">This links the admission back to the patient’s OPD consultation. The UHID remains permanent; a new IPD ID is generated for this admission.</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

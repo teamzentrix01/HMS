@@ -25,11 +25,18 @@
 }
 
 body {
-  background-color: #f1f5f9;
+  background-color: #eef8fb;
   color: #0f172a;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+/* SmartCare visual language: airy blue canvas, white surfaces, aqua actions. */
+.smartcare-surface { background: rgba(255,255,255,.94); border: 1px solid #e4eef3; border-radius: 1rem; box-shadow: 0 8px 24px rgba(19,73,92,.06); }
+.smartcare-sidebar { background: linear-gradient(180deg, #0aa7b2 0%, #0796a5 100%); box-shadow: 8px 0 24px rgba(16,127,143,.14); }
+.smartcare-sidebar a { border-radius: .7rem; }
+.smartcare-sidebar a[data-active="true"] { background: rgba(255,255,255,.18); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.smartcare-sidebar a:not([data-active="true"]):hover { background: rgba(255,255,255,.1); }
 
 button,
 a,

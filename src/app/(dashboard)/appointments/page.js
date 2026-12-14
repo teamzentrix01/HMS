@@ -21,6 +21,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { notify } from "@/lib/notifications";
 
 export default function AppointmentsQueuePage() {
   const [appointmentsList, setAppointmentsList] = useState([]);
@@ -43,6 +44,16 @@ export default function AppointmentsQueuePage() {
     appointmentTime: "10:00 AM",
     visitType: "NEW",
     chiefComplaint: "",
+    visitPurpose: "",
+    symptoms: "",
+    referringDoctor: "",
+    patientType: "NEW",
+    payerCategory: "GENERAL",
+    paymentMode: "CASH",
+    estimatedAmount: "0",
+    discountAmount: "0",
+    triageLevel: "GREEN",
+    specialInstructions: "",
     notes: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -118,10 +129,10 @@ export default function AppointmentsQueuePage() {
         throw new Error(data.error || "Failed to book appointment");
       }
       setIsModalOpen(false);
-      alert(`Appointment scheduled successfully! Reference #${data.appointment.appointmentNumber}`);
+      notify({ type: "success", title: "Appointment scheduled", message: `Reference #${data.appointment.appointmentNumber} has been created successfully.` });
       fetchAppointments();
     } catch (err) {
-      alert(err.message);
+      notify({ type: "error", title: "Appointment could not be scheduled", message: err.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -137,10 +148,10 @@ export default function AppointmentsQueuePage() {
       if (!res.ok) {
         throw new Error(data.error || "Check-in failed");
       }
-      alert(`Patient checked in successfully!\nQueue Token Generated: ${data.tokenNumber}`);
+      notify({ type: "success", title: "Patient checked in", message: `Queue token ${data.tokenNumber} has been generated.` });
       fetchAppointments();
     } catch (err) {
-      alert(err.message);
+      notify({ type: "error", title: "Check-in failed", message: err.message });
     } finally {
       setCheckingInId(null);
     }
@@ -396,9 +407,9 @@ export default function AppointmentsQueuePage() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Schedule OPD Patient Consultation"
-        description="Book appointment slot with attending hospital clinician"
-        maxWidth="max-w-lg"
+        title="Register OPD Visit"
+        description="Create a connected OPD encounter for the registered patient"
+        maxWidth="max-w-2xl"
       >
         <form onSubmit={handleBookAppointment} className="space-y-4">
           <Select
@@ -489,12 +500,34 @@ export default function AppointmentsQueuePage() {
             onChange={(e) => setForm({ ...form, chiefComplaint: e.target.value })}
           />
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input label="Visit Purpose" placeholder="Consultation / Follow-up / Review" value={form.visitPurpose} onChange={(e) => setForm({ ...form, visitPurpose: e.target.value })} />
+            <Input label="Symptoms / Presenting Problem" placeholder="Duration, severity, key symptoms" value={form.symptoms} onChange={(e) => setForm({ ...form, symptoms: e.target.value })} />
+            <Input label="Referring Doctor" placeholder="Doctor / hospital reference" value={form.referringDoctor} onChange={(e) => setForm({ ...form, referringDoctor: e.target.value })} />
+            <Select label="Patient Type" value={form.patientType} onChange={(e) => setForm({ ...form, patientType: e.target.value })}>
+              <option value="NEW">New Patient</option><option value="FOLLOW_UP">Follow-up</option><option value="REVIEW">Review</option><option value="EMERGENCY">Urgent / Emergency</option>
+            </Select>
+            <Select label="Payer / Patient Category" value={form.payerCategory} onChange={(e) => setForm({ ...form, payerCategory: e.target.value })}>
+              <option>GENERAL</option><option>CGHS</option><option>ECHS</option><option>TPA</option><option>PRIVATE</option>
+            </Select>
+            <Select label="Payment Mode" value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}>
+              <option>CASH</option><option>UPI</option><option>CARD</option><option>NEFT</option><option>CREDIT</option>
+            </Select>
+            <Input label="Estimated Charges" type="number" min="0" value={form.estimatedAmount} onChange={(e) => setForm({ ...form, estimatedAmount: e.target.value })} />
+            <Input label="Discount Amount" type="number" min="0" value={form.discountAmount} onChange={(e) => setForm({ ...form, discountAmount: e.target.value })} />
+            <Select label="Triage / Priority" value={form.triageLevel} onChange={(e) => setForm({ ...form, triageLevel: e.target.value })}>
+              <option value="GREEN">Routine</option><option value="BLUE">Non-urgent</option><option value="YELLOW">Priority</option><option value="ORANGE">Urgent</option><option value="RED">Emergency</option>
+            </Select>
+          </div>
+
+          <Input label="Special Instructions / Front Desk Notes" placeholder="Accessibility, language, arrival instructions, consent notes" value={form.specialInstructions} onChange={(e) => setForm({ ...form, specialInstructions: e.target.value })} />
+
           <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
             <Button variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" size="sm" isLoading={isSubmitting}>
-              Confirm Appointment
+              Create OPD Visit
             </Button>
           </div>
         </form>

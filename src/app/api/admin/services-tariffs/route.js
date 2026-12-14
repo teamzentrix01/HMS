@@ -92,3 +92,32 @@ export async function POST(request) {
   }
 }
 
+export async function PATCH(request) {
+  try {
+    const session = await getCurrentSession();
+    if (!session || !["super_admin", "hospital_admin"].includes(session.roleSlug)) {
+      return NextResponse.json({ error: "Forbidden: Admin clearance required" }, { status: 403 });
+    }
+    const body = await request.json();
+    const id = Number(body.id);
+    if (!id || !body.name || !body.code || !body.category || Number(body.basePrice) < 0) {
+      return NextResponse.json({ error: "Valid service details are required" }, { status: 400 });
+    }
+    const before = await db.select().from(services).where(eq(services.id, id)).limit(1);
+    if (!before[0]) return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    const updated = await db.update(services).set({
+      name: body.name.trim(),
+      code: body.code.toUpperCase().trim(),
+      category: body.category,
+      basePrice: String(body.basePrice),
+      isActive: body.isActive !== false,
+      updatedAt: new Date(),
+    }).where(eq(services.id, id)).returning();
+    await db.update(tariffs).set({ rate: String(body.basePrice), isActive: body.isActive !== false }).where(eq(tariffs.serviceId, id));
+    await logAuditEvent({ userId: session.id, userEmail: session.email, userRole: session.roleSlug, action: "UPDATE", module: "ADMIN", resource: "ServiceMaster", resourceId: String(id), beforeState: before[0], afterState: updated[0], reason: `${updated[0].isActive ? "Updated" : "Deactivated"} clinical service ${updated[0].name}` });
+    return NextResponse.json({ success: true, service: updated[0] });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+

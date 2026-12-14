@@ -52,6 +52,7 @@ function StaffDirectoryContent() {
     phone: "",
     specialization: "",
     designation: "",
+    copyPermissionsFromUserId: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -177,6 +178,7 @@ function StaffDirectoryContent() {
           phone: "",
           specialization: "",
           designation: "",
+          copyPermissionsFromUserId: "",
         });
         fetchStaff();
       } else {
@@ -510,6 +512,25 @@ function StaffDirectoryContent() {
               onChange={(e) => setForm({ ...form, lastName: e.target.value })}
               required
             />
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 space-y-2">
+            <div>
+              <div className="text-xs font-bold text-indigo-900">Permission template (optional)</div>
+              <p className="text-[11px] text-indigo-700 mt-0.5">Copy the selected employee’s effective permissions to this new account. The original employee is not changed.</p>
+            </div>
+            <Select
+              label="Copy permissions from employee"
+              value={form.copyPermissionsFromUserId}
+              onChange={(e) => setForm({ ...form, copyPermissionsFromUserId: e.target.value })}
+            >
+              <option value="">Start with role permissions only</option>
+              {data.staff?.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.firstName} {member.lastName} · {member.roleName || "Staff"} · {member.employeeId || member.email}
+                </option>
+              ))}
+            </Select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

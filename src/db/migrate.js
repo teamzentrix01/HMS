@@ -1,9 +1,14 @@
 import pg from "pg";
 const { Pool } = pg;
 
-const connectionString =
+const rawConnectionString =
   process.env.DATABASE_URL ||
   "postgresql://postgres:%40Vivek123@localhost:5432/jigyasa_hms";
+
+const connectionString = rawConnectionString.replace(
+  /([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/i,
+  "$1verify-full"
+);
 
 const pool = new Pool({ connectionString });
 
@@ -238,7 +243,6 @@ export async function runMigrations() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
     `);
-
     // 16. Users
     await client.query(`
       CREATE TABLE IF NOT EXISTS users (
@@ -258,6 +262,17 @@ export async function runMigrations() {
         last_login_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_permission_overrides (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        permission_id INTEGER NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+        granted BOOLEAN DEFAULT TRUE NOT NULL,
+        assigned_by_id INTEGER NOT NULL REFERENCES users(id),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        UNIQUE(user_id, permission_id)
       );
     `);
 
@@ -337,6 +352,42 @@ export async function runMigrations() {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
     `);
+    await client.query(`
+      ALTER TABLE patients
+        ADD COLUMN IF NOT EXISTS title TEXT,
+        ADD COLUMN IF NOT EXISTS father_husband_name TEXT,
+        ADD COLUMN IF NOT EXISTS mother_name TEXT,
+        ADD COLUMN IF NOT EXISTS anniversary_year TEXT,
+        ADD COLUMN IF NOT EXISTS anniversary_date DATE,
+        ADD COLUMN IF NOT EXISTS religion TEXT,
+        ADD COLUMN IF NOT EXISTS patient_category TEXT DEFAULT 'GENERAL',
+        ADD COLUMN IF NOT EXISTS pro_name TEXT,
+        ADD COLUMN IF NOT EXISTS referred_by TEXT,
+        ADD COLUMN IF NOT EXISTS marital_status TEXT,
+        ADD COLUMN IF NOT EXISTS department TEXT,
+        ADD COLUMN IF NOT EXISTS consultant_doctor TEXT,
+        ADD COLUMN IF NOT EXISTS house_no_street TEXT,
+        ADD COLUMN IF NOT EXISTS area_colony TEXT,
+        ADD COLUMN IF NOT EXISTS landmark TEXT,
+        ADD COLUMN IF NOT EXISTS country TEXT DEFAULT 'INDIA',
+        ADD COLUMN IF NOT EXISTS state TEXT DEFAULT 'Uttar Pradesh',
+        ADD COLUMN IF NOT EXISTS pincode TEXT,
+        ADD COLUMN IF NOT EXISTS phone_number TEXT,
+        ADD COLUMN IF NOT EXISTS registration_charges NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS consultation_charges NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS discount_percent NUMERIC(5,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS net_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS balance_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS patient_type TEXT,
+        ADD COLUMN IF NOT EXISTS complaint TEXT,
+        ADD COLUMN IF NOT EXISTS remarks TEXT,
+        ADD COLUMN IF NOT EXISTS tid_number TEXT,
+        ADD COLUMN IF NOT EXISTS payment_type TEXT DEFAULT 'CASH',
+        ADD COLUMN IF NOT EXISTS redirect_to TEXT DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS is_non_opd BOOLEAN DEFAULT FALSE NOT NULL;
+    `);
 
     // 22. Patient Allergies
     await client.query(`
@@ -384,6 +435,21 @@ export async function runMigrations() {
       );
     `);
 
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS opd_activities (
+        id SERIAL PRIMARY KEY,
+        patient_id INTEGER NOT NULL REFERENCES patients(id),
+        encounter_id INTEGER REFERENCES encounters(id),
+        activity_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        details JSONB NOT NULL DEFAULT '{}'::jsonb,
+        status TEXT DEFAULT 'ACTIVE' NOT NULL,
+        created_by_id INTEGER NOT NULL REFERENCES users(id),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+    `);
+
     // 24b. Appointments & Queue
     await client.query(`
       CREATE TABLE IF NOT EXISTS appointments (
@@ -406,6 +472,19 @@ export async function runMigrations() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
+    `);
+    await client.query(`
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS visit_purpose TEXT,
+        ADD COLUMN IF NOT EXISTS symptoms TEXT,
+        ADD COLUMN IF NOT EXISTS referring_doctor TEXT,
+        ADD COLUMN IF NOT EXISTS patient_type TEXT DEFAULT 'NEW',
+        ADD COLUMN IF NOT EXISTS payer_category TEXT DEFAULT 'GENERAL',
+        ADD COLUMN IF NOT EXISTS payment_mode TEXT DEFAULT 'CASH',
+        ADD COLUMN IF NOT EXISTS estimated_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS triage_level TEXT DEFAULT 'GREEN',
+        ADD COLUMN IF NOT EXISTS special_instructions TEXT;
     `);
 
     // 25. Vitals
@@ -568,6 +647,74 @@ export async function runMigrations() {
         is_read BOOLEAN DEFAULT FALSE NOT NULL,
         read_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+    `);
+
+    // 30b. OPD legacy master mappings. These preserve source IDs during controlled HIS import.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS opd_service_heads (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_master_categories (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        category_type TEXT,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_master_diagnoses (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        legacy_department_id INTEGER,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_legacy_doctors (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        registration_number TEXT,
+        legacy_department_id INTEGER,
+        qualification TEXT,
+        designation TEXT,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_legacy_services (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        code TEXT,
+        name TEXT NOT NULL,
+        legacy_head_id INTEGER,
+        base_charge NUMERIC(12,2),
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_reference_rules (
+        id SERIAL PRIMARY KEY,
+        rule_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        sort_order INTEGER DEFAULT 0 NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        UNIQUE (rule_type, name)
       );
     `);
 
@@ -930,6 +1077,11 @@ export async function runMigrations() {
         discharge_type TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
+    `);
+
+    await client.query(`
+      ALTER TABLE ipd_admissions
+        ADD COLUMN IF NOT EXISTS source_encounter_id INTEGER REFERENCES encounters(id);
     `);
 
     // 50. IPD Transfers

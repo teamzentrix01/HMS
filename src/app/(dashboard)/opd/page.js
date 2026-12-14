@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import {
@@ -18,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export default function DoctorOpdQueuePage() {
   const [encountersList, setEncountersList] = useState([]);
@@ -71,6 +71,8 @@ export default function DoctorOpdQueuePage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50" href="/opd/masters">Masters</Link>
+          <Link className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50" href="/opd/reports">Reports</Link>
           <Badge variant="teal" className="font-mono text-xs px-2.5 py-1">
             {encountersList.filter((e) => e.status === "WAITING").length} Patients In Waiting
           </Badge>
@@ -123,6 +125,7 @@ export default function DoctorOpdQueuePage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Token #</TableHead>
+                <TableHead>OPD Visit ID</TableHead>
                 <TableHead>Patient & UHID</TableHead>
                 <TableHead>Gender / Age</TableHead>
                 <TableHead>Scheduled Slot</TableHead>
@@ -135,7 +138,7 @@ export default function DoctorOpdQueuePage() {
             <TableBody>
               {filteredEncounters.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-12 text-center text-xs text-slate-400">
+                  <TableCell colSpan={9} className="py-12 text-center text-xs text-slate-400">
                     {searchQuery ? `No queue records match "${searchQuery}".` : "No waiting OPD patients in queue right now."}
                   </TableCell>
                 </TableRow>
@@ -150,6 +153,9 @@ export default function DoctorOpdQueuePage() {
                       ) : (
                         <span className="text-xs text-slate-400 font-mono">Not Checked In</span>
                       )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-teal-800">
+                      {item.opdNumber || (item.encounterId ? `ENC-${item.encounterId}` : "-")}
                     </TableCell>
                     <TableCell>
                       <div className="font-bold text-slate-900 text-sm">

@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { Layers, Plus, Search, CheckCircle2 } from "lucide-react";
+import { Layers, Plus, Search, CheckCircle2, Pencil, Power } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 
 export default function ServicesTariffsPage() {
@@ -16,11 +16,13 @@ export default function ServicesTariffsPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState(null);
   const [form, setForm] = useState({
     name: "",
     code: "",
     category: "INVESTIGATION",
     basePrice: "",
+    isActive: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -61,6 +63,28 @@ export default function ServicesTariffsPage() {
     }
   };
 
+  const openEdit = (service) => {
+    setEditingService(service);
+    setForm({ name: service.name, code: service.code, category: service.category, basePrice: service.basePrice, isActive: service.isActive });
+    setIsModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/services-tariffs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, id: editingService.id }) });
+      if (!res.ok) throw new Error((await res.json()).error || "Unable to update service");
+      setIsModalOpen(false);
+      setEditingService(null);
+      fetchServices();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const filteredServices = data.services.filter((s) => {
     if (categoryFilter !== "ALL" && s.category !== categoryFilter) return false;
     if (
@@ -85,7 +109,7 @@ export default function ServicesTariffsPage() {
           </p>
         </div>
 
-        <Button size="sm" onClick={() => setIsModalOpen(true)} className="gap-1.5">
+        <Button size="sm" onClick={() => { setEditingService(null); setForm({ name: "", code: "", category: "INVESTIGATION", basePrice: "", isActive: true }); setIsModalOpen(true); }} className="gap-1.5">
           <Plus className="w-4 h-4" /> Add Hospital Service
         </Button>
       </div>
@@ -125,6 +149,7 @@ export default function ServicesTariffsPage() {
                 <TableHead className="text-right">Standard Tariff</TableHead>
                 <TableHead className="text-right">Insurance / TPA Rate</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -149,10 +174,11 @@ export default function ServicesTariffsPage() {
                     {formatCurrency(Math.round(srv.basePrice * 0.9))}
                   </TableCell>
                   <TableCell>
-                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                      <span className={`inline-flex items-center gap-1 text-xs font-medium ${srv.isActive ? "text-emerald-700" : "text-slate-400"}`}>
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {srv.isActive ? "Active" : "Inactive"}
                     </span>
                   </TableCell>
+                  <TableCell className="text-right"><button type="button" onClick={() => openEdit(srv)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"><Pencil className="h-3 w-3" /> Edit</button></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -163,11 +189,11 @@ export default function ServicesTariffsPage() {
       {/* Add Service Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Add Hospital Clinical Service"
+        onClose={() => { setIsModalOpen(false); setEditingService(null); }}
+        title={editingService ? "Edit Hospital Clinical Service" : "Add Hospital Clinical Service"}
         description="Configure new chargeable medical service and tariff plan"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={editingService ? handleSave : handleCreate} className="space-y-4">
           <Input
             label="Service Title"
             placeholder="e.g. 24-Hour Holter ECG Monitoring"
@@ -175,6 +201,8 @@ export default function ServicesTariffsPage() {
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             required
           />
+
+          {editingService && <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> Service active for new OPD orders</label>}
           <div className="grid grid-cols-2 gap-3">
             <Input
               label="Service Code"
@@ -208,7 +236,7 @@ export default function ServicesTariffsPage() {
               Cancel
             </Button>
             <Button type="submit" size="sm" isLoading={isSubmitting}>
-              Register Service
+              {editingService ? "Save changes" : "Register Service"}
             </Button>
           </div>
         </form>

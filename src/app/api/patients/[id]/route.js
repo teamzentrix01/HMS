@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export async function GET(request, { params }) {
   try {
@@ -119,6 +120,34 @@ export async function GET(request, { params }) {
     });
   } catch (err) {
     console.error("GET patient by ID error:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request, { params }) {
+  try {
+    const session = await getCurrentSession();
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { id } = await params;
+    const patientId = parseInt(id, 10);
+    if (!Number.isInteger(patientId)) return NextResponse.json({ error: "Invalid patient ID" }, { status: 400 });
+
+    const body = await request.json();
+    const allowed = ["firstName", "lastName", "dateOfBirth", "gender", "bloodGroup", "phone", "email", "address", "city", "state", "pincode", "emergencyContactName", "emergencyContactPhone", "emergencyContactRelation", "nationalIdNumber", "fatherHusbandName", "motherName", "religion", "maritalStatus", "patientCategory", "referredBy", "department", "consultantDoctor", "remarks"];
+    const values = {};
+    for (const field of allowed) if (body[field] !== undefined) values[field] = body[field] === "" ? null : body[field];
+    if (values.firstName && !/^[A-Za-z][A-Za-z .'-]*$/.test(values.firstName.trim())) return NextResponse.json({ error: "First name can contain letters, spaces, apostrophe, dot, or hyphen only." }, { status: 400 });
+    if (values.lastName && !/^[A-Za-z][A-Za-z .'-]*$/.test(values.lastName.trim())) return NextResponse.json({ error: "Last name can contain letters, spaces, apostrophe, dot, or hyphen only." }, { status: 400 });
+    if (values.phone && !/^[6-9]\d{9}$/.test(String(values.phone).trim())) return NextResponse.json({ error: "Mobile number must be exactly 10 digits and start with 6, 7, 8, or 9." }, { status: 400 });
+    if (values.emergencyContactPhone && !/^[6-9]\d{9}$/.test(String(values.emergencyContactPhone).trim())) return NextResponse.json({ error: "Emergency contact phone must be exactly 10 digits and start with 6, 7, 8, or 9." }, { status: 400 });
+    if (values.nationalIdNumber && !/^\d{12}$/.test(String(values.nationalIdNumber).trim())) return NextResponse.json({ error: "Aadhaar / National ID must contain exactly 12 digits." }, { status: 400 });
+    values.updatedAt = new Date();
+    const [updated] = await db.update(patients).set(values).where(eq(patients.id, patientId)).returning();
+    if (!updated) return NextResponse.json({ error: "Patient not found" }, { status: 404 });
+    await logAuditEvent({ userId: session.id, userEmail: session.email, userRole: session.roleSlug, action: "UPDATE", module: "PATIENT", resource: "PatientMaster", resourceId: updated.uhid, afterState: updated, reason: "Updated Patient 360 demographics" });
+    return NextResponse.json({ success: true, patient: updated });
+  } catch (err) {
+    console.error("PATCH patient error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

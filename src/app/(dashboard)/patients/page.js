@@ -20,15 +20,19 @@ import {
   ArrowRight,
   Plus,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
 export default function PatientsDirectoryPage() {
+  const cleanName = (value) => value.replace(/[^A-Za-z .'-]/g, "");
+  const cleanDigits = (value, max) => value.replace(/\D/g, "").slice(0, max);
   const [patientsList, setPatientsList] = useState([]);
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [formErrors, setFormErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State
@@ -41,6 +45,13 @@ export default function PatientsDirectoryPage() {
     phone: "",
     email: "",
     nationalIdNumber: "",
+    title: "Mr.", fatherHusbandName: "", motherName: "", anniversaryYear: "", anniversaryDate: "",
+    religion: "", patientCategory: "GENERAL", proName: "", referredBy: "SELF", maritalStatus: "",
+    department: "", consultantDoctor: "", houseNoStreet: "", areaColony: "", landmark: "",
+    country: "INDIA", state: "Uttar Pradesh", pincode: "", phoneNumber: "", registrationCharges: "0",
+    consultationCharges: "0", discountPercent: "0", discountAmount: "0", netAmount: "0", paidAmount: "0",
+    balanceAmount: "0", patientType: "", complaint: "", remarks: "", tidNumber: "", paymentType: "CASH",
+    redirectTo: "NONE", isNonOpd: false,
     address: "",
     city: "Noida",
     emergencyContactName: "",
@@ -103,6 +114,34 @@ export default function PatientsDirectoryPage() {
 
   const handleCreatePatient = async (e, forceCreate = false) => {
     if (e) e.preventDefault();
+    const fail = (field, message) => {
+      setFormErrors({ [field]: message });
+      return;
+    };
+    setFormErrors({});
+    const nameFields = [
+      ["First Name", form.firstName],
+      ["Last Name", form.lastName],
+      ["Father / Husband Name", form.fatherHusbandName],
+      ["Mother Name", form.motherName],
+    ];
+    const invalidName = nameFields.find(([, value]) => value && !/^[A-Za-z][A-Za-z .'-]*$/.test(value.trim()));
+    if (invalidName) {
+      const field = { "First Name": "firstName", "Last Name": "lastName", "Father / Husband Name": "fatherHusbandName", "Mother Name": "motherName" }[invalidName[0]] || "form";
+      return fail(field, `${invalidName[0]} can contain letters, spaces, apostrophe, dot, or hyphen only.`);
+    }
+    if (!/^[6-9]\d{9}$/.test(form.phone)) {
+      return fail("phone", "Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.");
+    }
+    if (form.emergencyContactPhone && !/^[6-9]\d{9}$/.test(form.emergencyContactPhone)) {
+      return fail("emergencyContactPhone", "Enter a valid 10-digit contact number starting with 6, 7, 8, or 9.");
+    }
+    if (form.phoneNumber && !/^[6-9]\d{9}$/.test(form.phoneNumber)) {
+      return fail("phoneNumber", "Enter a valid 10-digit phone number starting with 6, 7, 8, or 9.");
+    }
+    if (form.nationalIdNumber && !/^\d{12}$/.test(form.nationalIdNumber)) {
+      return fail("nationalIdNumber", "Aadhaar must contain exactly 12 digits.");
+    }
     setIsSubmitting(true);
     try {
       const payload = {
@@ -142,6 +181,13 @@ export default function PatientsDirectoryPage() {
         phone: "",
         email: "",
         nationalIdNumber: "",
+        title: "Mr.", fatherHusbandName: "", motherName: "", anniversaryYear: "", anniversaryDate: "",
+        religion: "", patientCategory: "GENERAL", proName: "", referredBy: "SELF", maritalStatus: "",
+        department: "", consultantDoctor: "", houseNoStreet: "", areaColony: "", landmark: "",
+        country: "INDIA", state: "Uttar Pradesh", pincode: "", phoneNumber: "", registrationCharges: "0",
+        consultationCharges: "0", discountPercent: "0", discountAmount: "0", netAmount: "0", paidAmount: "0",
+        balanceAmount: "0", patientType: "", complaint: "", remarks: "", tidNumber: "", paymentType: "CASH",
+        redirectTo: "NONE", isNonOpd: false,
         address: "",
         city: "Noida",
         emergencyContactName: "",
@@ -152,7 +198,10 @@ export default function PatientsDirectoryPage() {
       });
       fetchPatients();
     } catch (err) {
-      alert(err.message);
+      const message = err.message === "Unauthorized"
+        ? "Your session has expired. Please sign in again before registering a patient."
+        : (err.message || "Unable to register patient. Please review the form and try again.");
+      setFormErrors({ form: message });
     } finally {
       setIsSubmitting(false);
     }
@@ -293,6 +342,12 @@ export default function PatientsDirectoryPage() {
                         >
                           View EHR →
                         </Link>
+                        <Link
+                          href={`/patients/${p.id}?edit=1`}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </Link>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -312,6 +367,16 @@ export default function PatientsDirectoryPage() {
         maxWidth="max-w-3xl"
       >
         <form onSubmit={(e) => handleCreatePatient(e, false)} className="space-y-4">
+          {Object.keys(formErrors).length > 0 && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800" role="alert">
+              <div className="font-bold">
+                {Object.keys(formErrors).some((key) => key !== "form")
+                  ? `Please correct the highlighted field${Object.keys(formErrors).length > 2 ? "s" : ""}.`
+                  : "Unable to continue"}
+              </div>
+              {formErrors.form && <div className="mt-0.5">{formErrors.form}</div>}
+            </div>
+          )}
           {/* Duplicate Detection Warning Banner */}
           {duplicateWarning && duplicateWarning.length > 0 && (
             <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl space-y-2 text-xs text-amber-950">
@@ -370,7 +435,9 @@ export default function PatientsDirectoryPage() {
                 label="First Name *"
                 placeholder="e.g. Ramesh"
                 value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                onChange={(e) => setForm({ ...form, firstName: cleanName(e.target.value) })}
+                pattern="[A-Za-z][A-Za-z .'-]*"
+                error={formErrors.firstName}
                 onBlur={checkDuplicates}
                 required
               />
@@ -378,7 +445,9 @@ export default function PatientsDirectoryPage() {
                 label="Last Name *"
                 placeholder="e.g. Gupta"
                 value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                onChange={(e) => setForm({ ...form, lastName: cleanName(e.target.value) })}
+                pattern="[A-Za-z][A-Za-z .'-]*"
+                error={formErrors.lastName}
                 onBlur={checkDuplicates}
                 required
               />
@@ -416,8 +485,12 @@ export default function PatientsDirectoryPage() {
                 label="Mobile Phone *"
                 placeholder="10-digit mobile"
                 value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                onChange={(e) => setForm({ ...form, phone: cleanDigits(e.target.value, 10) })}
                 onBlur={checkDuplicates}
+                inputMode="numeric"
+                maxLength={10}
+                pattern="[6-9][0-9]{9}"
+                error={formErrors.phone}
                 required
               />
               <Input
@@ -431,8 +504,12 @@ export default function PatientsDirectoryPage() {
                 label="National ID / Aadhaar Number"
                 placeholder="12-digit Aadhaar / ID"
                 value={form.nationalIdNumber}
-                onChange={(e) => setForm({ ...form, nationalIdNumber: e.target.value })}
+                onChange={(e) => setForm({ ...form, nationalIdNumber: cleanDigits(e.target.value, 12) })}
                 onBlur={checkDuplicates}
+                inputMode="numeric"
+                maxLength={12}
+                pattern="[0-9]{12}"
+                error={formErrors.nationalIdNumber}
               />
               <Input
                 label="City / District"
@@ -448,10 +525,63 @@ export default function PatientsDirectoryPage() {
             />
           </div>
 
+          {/* Registration details from legacy registration desk */}
+          <div className="space-y-3 pt-2 border-t border-slate-100">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">2. Registration & Personal Details</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <Select label="Name Prefix" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
+                <option>Mr.</option><option>Mrs.</option><option>Ms.</option><option>Master</option><option>Baby</option>
+              </Select>
+              <Input label="Father / Husband Name" value={form.fatherHusbandName} onChange={(e) => setForm({ ...form, fatherHusbandName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.fatherHusbandName} />
+              <Input label="Mother Name" value={form.motherName} onChange={(e) => setForm({ ...form, motherName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.motherName} />
+              <Select label="Patient Category" value={form.patientCategory} onChange={(e) => setForm({ ...form, patientCategory: e.target.value })}>
+                <option>GENERAL</option><option>CGHS</option><option>ECHS</option><option>TPA</option><option>PRIVATE</option>
+              </Select>
+              <Select label="Marital Status" value={form.maritalStatus} onChange={(e) => setForm({ ...form, maritalStatus: e.target.value, ...(e.target.value === "Married" ? {} : { anniversaryYear: "", anniversaryDate: "" }) })}>
+                <option value="">--Select--</option><option>Single</option><option>Married</option><option>Widowed</option><option>Divorced</option>
+              </Select>
+              <Select label="Religion" value={form.religion} onChange={(e) => setForm({ ...form, religion: e.target.value })}>
+                <option value="">--Select Religion--</option>
+                <option value="HINDU">Hindu</option>
+                <option value="MUSLIM">Muslim</option>
+                <option value="CHRISTIAN">Christian</option>
+                <option value="SIKH">Sikh</option>
+                <option value="BUDDHIST">Buddhist</option>
+                <option value="JAIN">Jain</option>
+                <option value="PARSI">Parsi</option>
+                <option value="OTHER">Other</option>
+                <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
+              </Select>
+              <Input label="Anniversary Year" value={form.anniversaryYear} onChange={(e) => setForm({ ...form, anniversaryYear: e.target.value })} disabled={form.maritalStatus !== "Married"} placeholder={form.maritalStatus === "Married" ? "YYYY" : "Only for married patients"} />
+              <Input label="Anniversary Date" type="date" value={form.anniversaryDate} onChange={(e) => setForm({ ...form, anniversaryDate: e.target.value })} disabled={form.maritalStatus !== "Married"} />
+              <Input label="Aadhaar No." value={form.nationalIdNumber} onChange={(e) => setForm({ ...form, nationalIdNumber: cleanDigits(e.target.value, 12) })} inputMode="numeric" maxLength={12} pattern="[0-9]{12}" error={formErrors.nationalIdNumber} />
+              <Input label="PRO Name" value={form.proName} onChange={(e) => setForm({ ...form, proName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" />
+              <Select label="Referred By" value={form.referredBy} onChange={(e) => setForm({ ...form, referredBy: e.target.value })}>
+                <option>SELF</option><option>DOCTOR</option><option>HOSPITAL</option><option>OTHER</option>
+              </Select>
+              <Input label="Ref. by Doctor" value={form.consultantDoctor} onChange={(e) => setForm({ ...form, consultantDoctor: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-slate-100">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. Address & Care Assignment</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <Input label="House No. / Street" value={form.houseNoStreet} onChange={(e) => setForm({ ...form, houseNoStreet: e.target.value })} />
+              <Input label="Area / Colony" value={form.areaColony} onChange={(e) => setForm({ ...form, areaColony: e.target.value })} />
+              <Input label="Landmark" value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} />
+              <Input label="Country" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+              <Input label="State" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+              <Input label="Pincode" value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} />
+              <Input label="Phone No." value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: cleanDigits(e.target.value, 10) })} inputMode="numeric" maxLength={10} pattern="[6-9][0-9]{9}" error={formErrors.phoneNumber} />
+              <Input label="Department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+              <Input label="Consultant Dr." value={form.consultantDoctor} onChange={(e) => setForm({ ...form, consultantDoctor: e.target.value })} />
+            </div>
+          </div>
+
           {/* Emergency Contact */}
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              2. Emergency Contact & Next of Kin
+              4. Emergency Contact & Next of Kin
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Input
@@ -464,7 +594,11 @@ export default function PatientsDirectoryPage() {
                 label="Contact Phone"
                 placeholder="Emergency phone number"
                 value={form.emergencyContactPhone}
-                onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })}
+                onChange={(e) => setForm({ ...form, emergencyContactPhone: cleanDigits(e.target.value, 10) })}
+                inputMode="numeric"
+                maxLength={10}
+                pattern="[6-9][0-9]{9}"
+                error={formErrors.emergencyContactPhone}
               />
               <Select
                 label="Relationship"
@@ -480,11 +614,39 @@ export default function PatientsDirectoryPage() {
             </div>
           </div>
 
+          <div className="space-y-3 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">5. Visit, Billing & Payment</h4>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <input type="checkbox" checked={form.isNonOpd} onChange={(e) => setForm({ ...form, isNonOpd: e.target.checked })} /> Non-OPD
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <Input label="Patient Type" value={form.patientType} onChange={(e) => setForm({ ...form, patientType: e.target.value })} placeholder="New / Follow-up" />
+              <Input label="Complaint" value={form.complaint} onChange={(e) => setForm({ ...form, complaint: e.target.value })} placeholder="Select complaint" />
+              <Input label="Reg. Charges" type="number" value={form.registrationCharges} onChange={(e) => setForm({ ...form, registrationCharges: e.target.value })} />
+              <Input label="Cons. Charges" type="number" value={form.consultationCharges} onChange={(e) => setForm({ ...form, consultationCharges: e.target.value })} />
+              <Input label="Discount %" type="number" value={form.discountPercent} onChange={(e) => setForm({ ...form, discountPercent: e.target.value })} />
+              <Input label="Discount Amount" type="number" value={form.discountAmount} onChange={(e) => setForm({ ...form, discountAmount: e.target.value })} />
+              <Input label="Net Amount" type="number" value={form.netAmount} onChange={(e) => setForm({ ...form, netAmount: e.target.value })} />
+              <Input label="Paid Amount" type="number" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} />
+              <Input label="Balance Amount" type="number" value={form.balanceAmount} onChange={(e) => setForm({ ...form, balanceAmount: e.target.value })} />
+              <Select label="Payment Type" value={form.paymentType} onChange={(e) => setForm({ ...form, paymentType: e.target.value })}>
+                <option value="CASH">Cash</option><option value="CHEQUE_DD">Cheque / DD</option><option value="CREDIT_CARD">Credit Card</option><option value="DEBIT_CARD">Debit Card</option><option value="NEFT">NEFT</option><option value="OTHERS">Others</option>
+              </Select>
+              <Input label="TID No." value={form.tidNumber} onChange={(e) => setForm({ ...form, tidNumber: e.target.value })} />
+              <Select label="Redirect To" value={form.redirectTo} onChange={(e) => setForm({ ...form, redirectTo: e.target.value })}>
+                <option value="NONE">None</option><option value="RECEIPT">Receipt</option><option value="ADMISSION">Admission</option><option value="DAY_CARE">Day Care</option><option value="APPOINTMENT">Appointment</option><option value="CONSULTATION">Consultation</option><option value="PHARMACY_SALE">Pharmacy Sale</option>
+              </Select>
+            </div>
+            <Input label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
+          </div>
+
           {/* Clinical Allergies */}
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                3. Clinical Drug / Food Allergies
+                6. Clinical Drug / Food Allergies
               </h4>
               <button
                 type="button"

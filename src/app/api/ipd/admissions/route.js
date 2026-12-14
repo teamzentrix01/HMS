@@ -40,6 +40,8 @@ export async function GET(request) {
         patientPhone: patients.phone,
         bloodGroup: patients.bloodGroup,
         encounterId: ipdAdmissions.encounterId,
+        sourceEncounterId: ipdAdmissions.sourceEncounterId,
+        sourceOpdNumber: sql`(SELECT encounter_number FROM encounters WHERE id = ${ipdAdmissions.sourceEncounterId})`,
         admissionSource: ipdAdmissions.admissionSource,
         admittingDoctorId: ipdAdmissions.admittingDoctorId,
         admittingDoctorName: sql`concat(admit_doc.first_name, ' ', admit_doc.last_name)`,
@@ -119,13 +121,36 @@ export async function POST(request) {
       plannedProcedures,
       dietType = "NORMAL",
       chiefComplaint,
+      sourceEncounterId,
+      sourceOpdNumber,
+      patientUhid,
     } = body;
 
-    if (!patientId || !departmentId || !wardId || !bedId || !provisionalDiagnosis) {
+    let resolvedPatientId = patientId ? parseInt(patientId, 10) : null;
+    if (!resolvedPatientId && patientUhid) {
+      const [patientByUhid] = await db.select({ id: patients.id }).from(patients).where(eq(patients.uhid, patientUhid.trim()));
+      resolvedPatientId = patientByUhid?.id || null;
+    }
+
+    if (!resolvedPatientId || !departmentId || !wardId || !bedId || !provisionalDiagnosis) {
       return NextResponse.json(
-        { error: "patientId, departmentId, wardId, bedId, and provisionalDiagnosis are required" },
+        { error: "A valid patient UHID, departmentId, wardId, bedId, and provisionalDiagnosis are required" },
         { status: 400 }
       );
+    }
+
+    let sourceOpdEncounter = null;
+    if (sourceEncounterId || sourceOpdNumber) {
+      [sourceOpdEncounter] = await db
+        .select()
+        .from(encounters)
+        .where(sourceOpdNumber ? eq(encounters.encounterNumber, sourceOpdNumber.trim()) : eq(encounters.id, parseInt(sourceEncounterId, 10)))
+        .limit(1);
+      if (!sourceOpdEncounter || sourceOpdEncounter.patientId !== resolvedPatientId || sourceOpdEncounter.encounterType !== "OPD") {
+        return NextResponse.json({ error: "Source OPD visit does not belong to this patient." }, { status: 400 });
+      }
+    } else if (admissionSource === "OPD_REFERRAL") {
+      return NextResponse.json({ error: "Select the originating OPD visit for an OPD referral admission." }, { status: 400 });
     }
 
     // 1. Verify Bed is currently AVAILABLE
@@ -164,7 +189,7 @@ export async function POST(request) {
       .insert(encounters)
       .values({
         encounterNumber,
-        patientId,
+        patientId: resolvedPatientId,
         encounterType: "IPD",
         departmentId,
         doctorId: primaryConsultantId || admittingDoctorId || session.id,
@@ -178,8 +203,9 @@ export async function POST(request) {
       .insert(ipdAdmissions)
       .values({
         admissionNumber,
-        patientId,
+        patientId: resolvedPatientId,
         encounterId: encounter.id,
+        sourceEncounterId: sourceOpdEncounter?.id || null,
         admissionSource,
         admittingDoctorId: admittingDoctorId || session.id,
         primaryConsultantId: primaryConsultantId || admittingDoctorId || session.id,
@@ -206,7 +232,7 @@ export async function POST(request) {
       .where(eq(beds.id, bedId));
 
     // 6. Create Ward Nursing Intake Task
-    const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+    const [patient] = await db.select().from(patients).where(eq(patients.id, resolvedPatientId));
     await db.insert(tasks).values({
       taskNumber: `TSK-WARD-${Date.now().toString().slice(-5)}`,
       title: `Inpatient Nursing Admission Handover: ${patient?.firstName} ${patient?.lastName}`,
@@ -214,7 +240,7 @@ export async function POST(request) {
       taskType: "NURSING",
       priority: "URGENT",
       status: "NEW",
-      patientId,
+      patientId: resolvedPatientId,
       encounterId: encounter.id,
       departmentId,
       assignedRole: "nurse",
@@ -229,7 +255,7 @@ export async function POST(request) {
       module: "IPD",
       resource: "IpdAdmission",
       resourceId: admissionNumber,
-      afterState: { admissionNumber, patientId, bedId, wardId, encounterId: encounter.id },
+      afterState: { admissionNumber, patientId: resolvedPatientId, sourceEncounterId: sourceOpdEncounter?.id || null, bedId, wardId, encounterId: encounter.id },
       reason: `Inpatient admission to Bed ${bed.bedNumber}: ${provisionalDiagnosis}`,
     });
 
@@ -238,6 +264,8 @@ export async function POST(request) {
       admissionNumber,
       admissionId: admission.id,
       encounterId: encounter.id,
+      sourceOpdEncounterId: sourceOpdEncounter?.id || null,
+      sourceOpdNumber: sourceOpdEncounter?.encounterNumber || null,
       bedNumber: bed.bedNumber,
     });
   } catch (error) {

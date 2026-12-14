@@ -11,6 +11,7 @@ export const ipdAdmissions = pgTable("ipd_admissions", {
   id: serial("id").primaryKey(),
   admissionNumber: text("admission_number").notNull().unique(), // IPD-YYYY-XXXXX
   patientId: integer("patient_id").references(() => patients.id).notNull(),
+  sourceEncounterId: integer("source_encounter_id").references(() => encounters.id), // originating OPD encounter, when admitted from OPD
   encounterId: integer("encounter_id").references(() => encounters.id).notNull(),
   admissionSource: text("admission_source").notNull(), // OPD_REFERRAL, EMERGENCY, DIRECT_PLANNED, EXTERNAL_TRANSFER
   admittingDoctorId: integer("admitting_doctor_id").references(() => users.id).notNull(),
