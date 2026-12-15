@@ -33,10 +33,20 @@ body {
 
 /* Minimal Clinical Workspace: quiet surfaces, teal only for actions and active state. */
 .smartcare-surface { background: #fff; border: 1px solid #e2e8f0; border-radius: .625rem; }
-.smartcare-sidebar { background: #fff; border-right: 1px solid #e2e8f0; }
+.smartcare-sidebar { background: #0f9fa8; border-right: 1px solid #0b7f88; color: #ecfeff; }
 .smartcare-sidebar a { border-radius: .5rem; }
-.smartcare-sidebar a[data-active="true"] { background: #e0f2ef; color: #0f766e; }
-.smartcare-sidebar a:not([data-active="true"]):hover { background: #f1f5f9; }
+.smartcare-sidebar a[data-active="true"] { background: #ffffff; color: #0f766e; }
+.smartcare-sidebar a:not([data-active="true"]) { color: #ecfeff; }
+.smartcare-sidebar a.bg-teal-50 { background: #ffffff; color: #0f766e !important; }
+.smartcare-sidebar a:not([data-active="true"]):hover { background: rgb(255 255 255 / 0.14); color: #ffffff; }
+.smartcare-sidebar .sidebar-category { color: rgb(236 254 255 / 0.7); }
+.smartcare-sidebar a:not([data-active="true"]) svg { color: rgb(236 254 255 / 0.8); }
+.smartcare-sidebar button { color: rgb(236 254 255 / 0.8); }
+.smartcare-sidebar button:hover { background: rgb(255 255 255 / 0.14); color: #ffffff; }
+.smartcare-sidebar .border-slate-200 { border-color: rgb(255 255 255 / 0.28); }
+.smartcare-sidebar .border-slate-100 { border-color: rgb(255 255 255 / 0.22); }
+.smartcare-sidebar .bg-emerald-50 { background: rgb(255 255 255 / 0.14); }
+.smartcare-sidebar .text-emerald-700 { color: #d1fae5; }
 .sidebar-collapsed .sidebar-label,
 .sidebar-collapsed .sidebar-category,
 .sidebar-collapsed .sidebar-brand-copy,
