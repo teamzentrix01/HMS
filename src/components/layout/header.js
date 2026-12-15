@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
-  ShieldAlert,
   LogOut,
   ChevronDown,
   User,
@@ -18,14 +17,12 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { GlobalSearchModal } from "./global-search-modal";
-import { BreakGlassModal } from "./break-glass-modal";
 import { NotificationDropdown } from "./notification-dropdown";
 import { useRouter } from "next/navigation";
 
 export function Header({ user }) {
   const router = useRouter();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isBreakGlassOpen, setIsBreakGlassOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [switchError, setSwitchError] = useState("");
 
@@ -292,18 +289,8 @@ export function Header({ user }) {
           )}
         </div>
 
-        {/* Right: Emergency Break-Glass, Notifications, Profile */}
+        {/* Right: Notifications, Profile */}
         <div className="flex items-center gap-3">
-          {/* Emergency Break-Glass Action */}
-          <button
-            onClick={() => setIsBreakGlassOpen(true)}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 text-xs font-bold transition-colors cursor-pointer"
-            title="Emergency Break-Glass Override Protocol"
-          >
-            <ShieldAlert className="w-4 h-4 text-red-600" />
-            <span>Break-Glass</span>
-          </button>
-
           {/* Notification Bell */}
           <NotificationDropdown user={user} />
 
@@ -412,12 +399,6 @@ export function Header({ user }) {
       <GlobalSearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-      />
-
-      <BreakGlassModal
-        isOpen={isBreakGlassOpen}
-        onClose={() => setIsBreakGlassOpen(false)}
-        user={user}
       />
     </>
   );

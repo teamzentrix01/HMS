@@ -93,26 +93,27 @@ export default function PharmacyDispensePage() {
           inv.name.toLowerCase().includes(item.medicationName.toLowerCase()) ||
           item.medicationName.toLowerCase().includes(inv.name.toLowerCase()) ||
           (item.genericName && inv.genericName?.toLowerCase().includes(item.genericName.toLowerCase()))
-      ) || inventoryItems[0];
+      );
 
-      // Default batch with available stock
+      // Default batch with available stock — no fabricated batch/price when unmatched
       const batch = matchedProd?.batches?.[0];
+      const qty = Number(item.quantity || item.durationDays || 0) || 0;
 
       return {
         prescriptionItemId: item.id,
         inventoryItemId: matchedProd?.id || null,
         batchId: batch?.id || null,
-        batchNumber: batch?.batchNumber || "BAT-GEN-2026",
-        expiryDate: batch?.expiryDate || "2028-12-31",
+        batchNumber: batch?.batchNumber || "",
+        expiryDate: batch?.expiryDate || "",
         medicationName: item.medicationName,
         genericName: item.genericName,
-        quantityPrescribed: 30, // Default prescription standard duration
-        quantityDispensed: 30,
-        unitPrice: matchedProd?.sellingMrp ? parseFloat(matchedProd.sellingMrp) / 10 : 8.50,
-        availableStock: batch?.currentStock || 100,
+        quantityPrescribed: qty,
+        quantityDispensed: qty,
+        unitPrice: matchedProd?.sellingMrp ? parseFloat(matchedProd.sellingMrp) / 10 : 0,
+        availableStock: batch?.currentStock ?? 0,
         substitutionMade: false,
         substitutionReason: "",
-        dosageInstructions: `${item.dosage} | ${item.frequency} | ${item.duration} (${item.instructions || "After meals"})`,
+        dosageInstructions: `${item.dosage || ""} | ${item.frequency || ""} | ${item.duration || ""} (${item.instructions || ""})`.trim(),
       };
     });
 

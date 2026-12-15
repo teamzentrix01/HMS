@@ -3,7 +3,7 @@ import { auditLogs } from "@/db/schema";
 
 export async function logAuditEvent({
   userId = null,
-  userEmail = "system@jigyasa.demo",
+  userEmail = "system@hospital.local",
   userRole = "system",
   action,
   module,

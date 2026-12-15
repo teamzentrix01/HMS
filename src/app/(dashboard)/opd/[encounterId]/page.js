@@ -66,28 +66,19 @@ export default function DoctorConsultationWorkspacePage({ params }) {
   const [orderPriority, setOrderPriority] = useState("ROUTINE");
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
-  // Prescription Form State
+  // Prescription Form State — empty until clinician adds lines (no demo drugs)
   const [rxItems, setRxItems] = useState([
     {
-      medicationName: "Tab. Atorva 40mg",
-      genericName: "Atorvastatin",
-      dosage: "40 mg",
+      medicationName: "",
+      genericName: "",
+      dosage: "",
       route: "ORAL",
-      frequency: "0-0-1",
-      duration: "30 days",
-      instructions: "After dinner at bedtime",
-    },
-    {
-      medicationName: "Tab. Ecosprin 75mg",
-      genericName: "Aspirin Gastro-resistant",
-      dosage: "75 mg",
-      route: "ORAL",
-      frequency: "0-1-0",
-      duration: "30 days",
-      instructions: "Post lunch",
+      frequency: "",
+      duration: "",
+      instructions: "",
     },
   ]);
-  const [rxInstructions, setRxInstructions] = useState("Take medications regularly with meals.");
+  const [rxInstructions, setRxInstructions] = useState("");
   const [isIssuingRx, setIsIssuingRx] = useState(false);
 
   const fetchEncounterDetails = async () => {
@@ -111,12 +102,12 @@ export default function DoctorConsultationWorkspacePage({ params }) {
           objective: encData.note.objective || "",
           assessment: encData.note.assessment || "",
           plan: encData.note.plan || "",
-          primaryDiagnosis: encData.note.primaryDiagnosis || "Exertional Angina Pectoris (I20.9)",
+          primaryDiagnosis: encData.note.primaryDiagnosis || "",
           secondaryDiagnosis: encData.note.secondaryDiagnosis || "",
           followUpDate: encData.note.followUpDate || "",
           followUpInstructions: encData.note.followUpInstructions || "",
           admissionRequested: encData.note.admissionRequested || false,
-          admissionWardType: encData.note.admissionWardType || "WARD-ICU",
+          admissionWardType: encData.note.admissionWardType || "",
           referralDepartmentId: encData.note.referralDepartmentId ? String(encData.note.referralDepartmentId) : "",
         });
       } else if (encData.encounter?.chiefComplaint) {
@@ -404,7 +395,9 @@ export default function DoctorConsultationWorkspacePage({ params }) {
                   <div className="flex items-center justify-between py-1 border-b border-slate-100">
                     <span className="text-slate-500">Body Temp:</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {latestVitals.temperatureCelsius || "36.8"} °C
+                      {latestVitals.temperatureCelsius != null && latestVitals.temperatureCelsius !== ""
+                        ? `${latestVitals.temperatureCelsius} °C`
+                        : "—"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-1">

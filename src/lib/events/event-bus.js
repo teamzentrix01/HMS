@@ -61,23 +61,7 @@ class HospitalEventBus {
       }
     });
 
-    // 2. Break-glass emergency access invoked -> Critical security notification & alert
-    this.on("security.break_glass_invoked", async (data) => {
-      try {
-        await db.insert(notifications).values({
-          roleSlug: "hospital_admin",
-          title: "CRITICAL: Emergency Break-Glass Access Triggered",
-          message: `User ${data.userEmail} initiated emergency override for Patient ID ${data.patientId}. Reason: ${data.reason}`,
-          priority: "CRITICAL",
-          category: "SYSTEM",
-          actionUrl: `/security/break-glass`,
-        });
-      } catch (err) {
-        console.error("Error handling security.break_glass_invoked:", err);
-      }
-    });
-
-    // 3. Bed cleaning requested -> Housekeeping task
+    // 2. Bed cleaning requested -> Housekeeping task
     this.on("bed.cleaning_requested", async (data) => {
       try {
         await db.insert(tasks).values({

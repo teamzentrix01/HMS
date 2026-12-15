@@ -170,7 +170,7 @@ export async function POST(request) {
       .where(eq(numberingRules.entityType, "UHID"))
       .limit(1);
 
-    let nextSequence = 1005;
+    let nextSequence = 1;
     let formatTemplate = "JGY-{YYYY}-{SEQ}";
     let padLength = 5;
 
