@@ -37,6 +37,7 @@ export default function DoctorConsultationWorkspacePage({ params }) {
 
   const [data, setData] = useState(null);
   const [departments, setDepartments] = useState([]);
+  const [diagnoses, setDiagnoses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigning, setIsSigning] = useState(false);
@@ -91,15 +92,18 @@ export default function DoctorConsultationWorkspacePage({ params }) {
 
   const fetchEncounterDetails = async () => {
     try {
-      const [encRes, deptRes] = await Promise.all([
+      const [encRes, deptRes, masterRes] = await Promise.all([
         fetch(`/api/encounters/${encounterId}`),
         fetch("/api/admin/departments"),
+        fetch("/api/opd/masters/legacy"),
       ]);
       const encData = await encRes.json();
       const deptData = await deptRes.json();
+      const masterData = await masterRes.json();
 
       setData(encData);
       setDepartments(deptData.departments || []);
+      setDiagnoses(masterData.diagnoses || []);
 
       if (encData.note) {
         setNoteForm({
@@ -497,11 +501,13 @@ export default function DoctorConsultationWorkspacePage({ params }) {
                 <input
                   type="text"
                   disabled={isSigned}
+                  list="his-diagnosis-options"
                   placeholder="e.g. Exertional Angina Pectoris (I20.9)"
                   value={noteForm.primaryDiagnosis}
                   onChange={(e) => setNoteForm({ ...noteForm, primaryDiagnosis: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 p-2 text-xs font-semibold text-teal-900 bg-teal-50/30 focus:border-teal-600 focus:outline-none"
                 />
+                <datalist id="his-diagnosis-options">{diagnoses.slice(0, 1000).map((diagnosis) => <option key={diagnosis.legacyId} value={diagnosis.name} />)}</datalist>
               </div>
 
               {/* Subjective: Chief Complaint & History */}

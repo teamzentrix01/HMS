@@ -34,6 +34,7 @@ export default function PatientsDirectoryPage() {
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [opdCategories, setOpdCategories] = useState([]);
 
   // Form State
   const [form, setForm] = useState({
@@ -77,6 +78,7 @@ export default function PatientsDirectoryPage() {
 
   useEffect(() => {
     fetchPatients();
+    fetch("/api/opd/masters/legacy").then((res) => res.json()).then((data) => setOpdCategories((data.categories || []).map((item) => item.name))).catch(() => undefined);
   }, []);
 
   const handleSearchSubmit = (e) => {
@@ -535,7 +537,7 @@ export default function PatientsDirectoryPage() {
               <Input label="Father / Husband Name" value={form.fatherHusbandName} onChange={(e) => setForm({ ...form, fatherHusbandName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.fatherHusbandName} />
               <Input label="Mother Name" value={form.motherName} onChange={(e) => setForm({ ...form, motherName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.motherName} />
               <Select label="Patient Category" value={form.patientCategory} onChange={(e) => setForm({ ...form, patientCategory: e.target.value })}>
-                <option>GENERAL</option><option>CGHS</option><option>ECHS</option><option>TPA</option><option>PRIVATE</option>
+                {(opdCategories.length ? opdCategories : ["GENERAL", "CGHS", "ECHS", "TPA", "PRIVATE"]).map((category) => <option key={category}>{category}</option>)}
               </Select>
               <Select label="Marital Status" value={form.maritalStatus} onChange={(e) => setForm({ ...form, maritalStatus: e.target.value, ...(e.target.value === "Married" ? {} : { anniversaryYear: "", anniversaryDate: "" }) })}>
                 <option value="">--Select--</option><option>Single</option><option>Married</option><option>Widowed</option><option>Divorced</option>

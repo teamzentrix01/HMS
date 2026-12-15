@@ -28,6 +28,7 @@ export default function AppointmentsQueuePage() {
   const [departments, setDepartments] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [patients, setPatients] = useState([]);
+  const [opdMasters, setOpdMasters] = useState({ categories: [], visitTypes: [], paymentModes: [] });
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [selectedDoctor, setSelectedDoctor] = useState("ALL");
@@ -78,14 +79,18 @@ export default function AppointmentsQueuePage() {
 
   const fetchPrerequisites = async () => {
     try {
-      const [deptRes, staffRes, patientRes] = await Promise.all([
+      const [deptRes, staffRes, patientRes, masterRes, ruleRes] = await Promise.all([
         fetch("/api/admin/departments"),
         fetch("/api/staff"),
         fetch("/api/patients"),
+        fetch("/api/opd/masters/legacy"),
+        fetch("/api/opd/masters/rules"),
       ]);
       const deptData = await deptRes.json();
       const staffData = await staffRes.json();
       const patData = await patientRes.json();
+      const masterData = await masterRes.json();
+      const ruleData = await ruleRes.json();
 
       setDepartments(deptData.departments || []);
       const docList = (staffData.staff || []).filter(
@@ -93,6 +98,11 @@ export default function AppointmentsQueuePage() {
       );
       setDoctors(docList);
       setPatients(patData.patients || []);
+      setOpdMasters({
+        categories: (masterData.categories || []).map((item) => item.name),
+        visitTypes: ruleData.visitTypes || [],
+        paymentModes: ruleData.paymentModes || [],
+      });
 
       if (deptData.departments?.[0] && !form.departmentId) {
         setForm((prev) => ({
@@ -486,8 +496,7 @@ export default function AppointmentsQueuePage() {
               value={form.visitType}
               onChange={(e) => setForm({ ...form, visitType: e.target.value })}
             >
-              <option value="NEW">New Consultation</option>
-              <option value="FOLLOW_UP">Follow-up</option>
+              {(opdMasters.visitTypes.length ? opdMasters.visitTypes : ["NEW CONSULTATION", "FOLLOW-UP", "REVIEW", "EMERGENCY"]).map((type) => <option key={type} value={type}>{type}</option>)}
               <option value="REFERRAL">Referral</option>
               <option value="SECOND_OPINION">Second Opinion</option>
             </Select>
@@ -508,10 +517,10 @@ export default function AppointmentsQueuePage() {
               <option value="NEW">New Patient</option><option value="FOLLOW_UP">Follow-up</option><option value="REVIEW">Review</option><option value="EMERGENCY">Urgent / Emergency</option>
             </Select>
             <Select label="Payer / Patient Category" value={form.payerCategory} onChange={(e) => setForm({ ...form, payerCategory: e.target.value })}>
-              <option>GENERAL</option><option>CGHS</option><option>ECHS</option><option>TPA</option><option>PRIVATE</option>
+              {(opdMasters.categories.length ? opdMasters.categories : ["GENERAL", "CGHS", "ECHS", "TPA", "PRIVATE"]).map((category) => <option key={category}>{category}</option>)}
             </Select>
             <Select label="Payment Mode" value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}>
-              <option>CASH</option><option>UPI</option><option>CARD</option><option>NEFT</option><option>CREDIT</option>
+              {(opdMasters.paymentModes.length ? opdMasters.paymentModes : ["CASH", "UPI", "CARD", "NEFT", "CREDIT"]).map((mode) => <option key={mode}>{mode}</option>)}
             </Select>
             <Input label="Estimated Charges" type="number" min="0" value={form.estimatedAmount} onChange={(e) => setForm({ ...form, estimatedAmount: e.target.value })} />
             <Input label="Discount Amount" type="number" min="0" value={form.discountAmount} onChange={(e) => setForm({ ...form, discountAmount: e.target.value })} />

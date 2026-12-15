@@ -716,6 +716,36 @@ export async function runMigrations() {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
         UNIQUE (rule_type, name)
       );
+      CREATE TABLE IF NOT EXISTS opd_legacy_tariffs (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        percentage TEXT,
+        billing_flag TEXT,
+        visit_flag TEXT,
+        bed_charge_flag TEXT,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_legacy_service_rates (
+        id SERIAL PRIMARY KEY,
+        legacy_service_id INTEGER NOT NULL,
+        legacy_category_id INTEGER,
+        legacy_head_id INTEGER,
+        amount TEXT,
+        valid_from TEXT,
+        valid_to TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opd_legacy_category_rates (
+        id SERIAL PRIMARY KEY,
+        legacy_category_id INTEGER NOT NULL,
+        legacy_tariff_id INTEGER NOT NULL,
+        service_discount_percent TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
     `);
 
     // 31. Audit Logs

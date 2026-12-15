@@ -69,3 +69,36 @@ export const opdReferenceRules = pgTable("opd_reference_rules", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const opdLegacyTariffs = pgTable("opd_legacy_tariffs", {
+  id: serial("id").primaryKey(),
+  legacyId: integer("legacy_id").notNull().unique(),
+  name: text("name").notNull(),
+  percentage: text("percentage"),
+  billingFlag: text("billing_flag"),
+  visitFlag: text("visit_flag"),
+  bedChargeFlag: text("bed_charge_flag"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const opdLegacyServiceRates = pgTable("opd_legacy_service_rates", {
+  id: serial("id").primaryKey(),
+  legacyServiceId: integer("legacy_service_id").notNull(),
+  legacyCategoryId: integer("legacy_category_id"),
+  legacyHeadId: integer("legacy_head_id"),
+  amount: text("amount"),
+  validFrom: text("valid_from"),
+  validTo: text("valid_to"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const opdLegacyCategoryRates = pgTable("opd_legacy_category_rates", {
+  id: serial("id").primaryKey(),
+  legacyCategoryId: integer("legacy_category_id").notNull(),
+  legacyTariffId: integer("legacy_tariff_id").notNull(),
+  serviceDiscountPercent: text("service_discount_percent"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
