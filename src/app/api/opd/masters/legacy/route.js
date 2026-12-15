@@ -4,6 +4,10 @@ import { opdServiceHeads, opdMasterCategories, opdMasterDiagnoses, opdLegacyDoct
 import { asc } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
 
+function withoutSourceSystem(rows) {
+  return rows.map(({ sourceSystem, ...rest }) => rest);
+}
+
 export async function GET() {
   const session = await getCurrentSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -18,7 +22,16 @@ export async function GET() {
       db.select().from(opdLegacyServiceRates),
       db.select().from(opdLegacyCategoryRates),
     ]);
-    return NextResponse.json({ serviceHeads, categories, diagnoses, doctors, services, tariffs, serviceRates, categoryRates, source: "HIS_SQLSERVER" });
+    return NextResponse.json({
+      serviceHeads: withoutSourceSystem(serviceHeads),
+      categories: withoutSourceSystem(categories),
+      diagnoses: withoutSourceSystem(diagnoses),
+      doctors: withoutSourceSystem(doctors),
+      services: withoutSourceSystem(services),
+      tariffs,
+      serviceRates,
+      categoryRates,
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

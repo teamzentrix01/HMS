@@ -97,7 +97,7 @@ export default function PatientsDirectoryPage() {
           firstName: form.firstName,
           lastName: form.lastName,
           phone: form.phone,
-          dateOfBirth: form.dateOfBirth || "1990-01-01",
+          dateOfBirth: form.dateOfBirth || null,
           gender: form.gender,
           nationalIdNumber: form.nationalIdNumber,
           checkDuplicatesOnly: true,

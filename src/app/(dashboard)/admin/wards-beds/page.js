@@ -185,10 +185,10 @@ export default function WardsAndBedsPage() {
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-slate-900 flex items-center gap-1">
                       <User className="w-3.5 h-3.5 text-amber-700" />
-                      {bed.patientName || "Rajesh Sharma"}
+                      {bed.patientName || "Patient details unavailable"}
                     </div>
                     <div className="text-[10px] font-mono text-slate-500">
-                      UHID: {bed.patientUhid || "JGY-2026-01001"}
+                      UHID: {bed.patientUhid || "—"}
                     </div>
                   </div>
                 ) : bed.status === "CLEANING" ? (

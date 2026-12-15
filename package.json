@@ -9,6 +9,8 @@
     "start": "next start",
     "db:migrate": "node --env-file=.env src/db/migrate.js",
     "db:seed": "node --env-file=.env src/db/seed.js",
+    "db:cleanup-seed": "node --env-file=.env scripts/cleanup-seed-demo-data.mjs",
+    "db:verify-data": "node --env-file=.env scripts/verify-post-cleanup.mjs",
     "opd:import-masters": "node --env-file=.env scripts/import-opd-masters.mjs"
   },
   "dependencies": {

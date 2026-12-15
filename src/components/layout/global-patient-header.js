@@ -44,10 +44,10 @@ export function GlobalPatientHeader({ patient, encounter }) {
           <div className="flex items-center gap-3 text-xs text-slate-400 mt-0.5">
             <span className="flex items-center gap-1">
               <Building className="w-3 h-3 text-teal-400" />
-              {encounter?.departmentName || "Cardiology & Cardiac Sciences"}
+              {encounter?.departmentName || "Department not assigned"}
             </span>
             <span>•</span>
-            <span>Attending: {encounter?.doctorName || "Dr. Arvind Sharma"}</span>
+            <span>Attending: {encounter?.doctorName || "Not assigned"}</span>
             {encounter?.encounterNumber && (
               <>
                 <span>•</span>

@@ -1100,8 +1100,22 @@ export async function seedDatabase() {
   }
 }
 
-// Direct execution
+// Direct execution — blocked unless explicitly allowed (never run against restored Neon by accident)
 if (process.argv[1] && process.argv[1].endsWith("seed.js")) {
+  if (process.env.ALLOW_DB_SEED !== "YES") {
+    console.error(
+      "Seed blocked: set ALLOW_DB_SEED=YES to run against this DATABASE_URL.\n" +
+        "This script inserts demo patients/users and must not run on the restored hospital database."
+    );
+    process.exit(1);
+  }
+  const dbUrl = process.env.DATABASE_URL || "";
+  if (dbUrl.includes("neon.tech") && process.env.ALLOW_SEED_ON_NEON !== "YES") {
+    console.error(
+      "Seed blocked on Neon: set ALLOW_SEED_ON_NEON=YES only if you intentionally want demo data on this database."
+    );
+    process.exit(1);
+  }
   seedDatabase()
     .then(() => {
       console.log("Seed script executed.");
