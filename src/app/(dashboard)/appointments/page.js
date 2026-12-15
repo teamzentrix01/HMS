@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Calendar,
   Clock,
@@ -34,6 +35,8 @@ export default function AppointmentsQueuePage() {
   const [selectedDoctor, setSelectedDoctor] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Booking Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -193,6 +196,8 @@ export default function AppointmentsQueuePage() {
     }
     return true;
   });
+  const visibleAppointments = filteredAppointments.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [searchQuery, selectedDoctor, selectedStatus, selectedDate]);
 
   return (
     <div className="space-y-6">
@@ -328,7 +333,7 @@ export default function AppointmentsQueuePage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredAppointments.map((appt) => {
+                visibleAppointments.map((appt) => {
                   const cfg = statusMap[appt.status] || statusMap.SCHEDULED;
                   return (
                     <TableRow key={appt.id}>
@@ -410,6 +415,7 @@ export default function AppointmentsQueuePage() {
               )}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={filteredAppointments.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
 

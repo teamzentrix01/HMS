@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 
 export default function InventoryDashboardPage() {
   const [activeTab, setActiveTab] = useState("stock"); // stock, batches, transactions, po
@@ -38,6 +39,8 @@ export default function InventoryDashboardPage() {
   const [qtyDelta, setQtyDelta] = useState(0);
   const [adjustReason, setAdjustReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     fetchData();
@@ -144,6 +147,11 @@ export default function InventoryDashboardPage() {
       i.itemCode?.toLowerCase().includes(searchTerm.toLowerCase())
     );
   });
+  const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
+  const visibleBatches = batches.slice((page - 1) * pageSize, page * pageSize);
+  const visibleTransactions = transactions.slice((page - 1) * pageSize, page * pageSize);
+  const visiblePurchaseOrders = purchaseOrders.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [activeTab, searchTerm]);
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -252,7 +260,7 @@ export default function InventoryDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredItems.map((item) => (
+                {visibleItems.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3">
                       <div className="font-bold text-slate-900">{item.name}</div>
@@ -281,6 +289,7 @@ export default function InventoryDashboardPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={page} pageSize={pageSize} total={filteredItems.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
           </div>
         </div>
       )}
@@ -306,7 +315,7 @@ export default function InventoryDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {batches.map((batch) => (
+                {visibleBatches.map((batch) => (
                   <tr key={batch.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3">
                       <div className="font-bold text-slate-900">{batch.itemName}</div>
@@ -349,6 +358,7 @@ export default function InventoryDashboardPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={page} pageSize={pageSize} total={batches.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
           </div>
         </div>
       )}
@@ -381,7 +391,7 @@ export default function InventoryDashboardPage() {
                   </td>
                 </tr>
               ) : (
-                transactions.map((t) => (
+                visibleTransactions.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3 font-mono text-xs text-slate-700">{t.transactionNumber}</td>
                     <td className="p-3">
@@ -414,6 +424,7 @@ export default function InventoryDashboardPage() {
               )}
             </tbody>
           </table>
+          <Pagination page={page} pageSize={pageSize} total={transactions.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </div>
       )}
 
@@ -429,7 +440,7 @@ export default function InventoryDashboardPage() {
               {purchaseOrders.length === 0 ? (
                 <div className="p-8 text-center text-slate-400">No active purchase orders.</div>
               ) : (
-                purchaseOrders.map((po) => (
+                visiblePurchaseOrders.map((po) => (
                   <div key={po.id} className="p-4 hover:bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="p-2 rounded-lg bg-indigo-50 text-indigo-800 font-bold mt-1">
@@ -471,6 +482,7 @@ export default function InventoryDashboardPage() {
                 ))
               )}
             </div>
+            <Pagination page={page} pageSize={pageSize} total={purchaseOrders.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
           </div>
         </div>
       )}

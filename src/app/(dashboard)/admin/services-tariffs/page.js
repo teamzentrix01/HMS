@@ -7,16 +7,21 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { Layers, Plus, Search, CheckCircle2, Pencil, Power } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
+import { Layers, Plus, Search, CheckCircle2, Pencil, Power, Eye } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { ProfilePreviewModal } from "@/components/shared/profile-preview-modal";
 
 export default function ServicesTariffsPage() {
   const [data, setData] = useState({ services: [], tariffs: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingService, setEditingService] = useState(null);
+  const [selectedService, setSelectedService] = useState(null);
   const [form, setForm] = useState({
     name: "",
     code: "",
@@ -85,6 +90,18 @@ export default function ServicesTariffsPage() {
     }
   };
 
+  const toggleService = async (service) => {
+    const nextActive = !service.isActive;
+    if (!window.confirm(`${nextActive ? "Activate" : "Deactivate"} ${service.name}?`)) return;
+    try {
+      const res = await fetch("/api/admin/services-tariffs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: service.id, name: service.name, code: service.code, category: service.category, basePrice: service.basePrice, isActive: nextActive }) });
+      if (!res.ok) throw new Error((await res.json()).error || "Unable to change service status");
+      fetchServices();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  };
+
   const filteredServices = data.services.filter((s) => {
     if (categoryFilter !== "ALL" && s.category !== categoryFilter) return false;
     if (
@@ -96,6 +113,8 @@ export default function ServicesTariffsPage() {
     }
     return true;
   });
+  const visibleServices = filteredServices.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [search, categoryFilter]);
 
   return (
     <div className="space-y-6">
@@ -153,7 +172,7 @@ export default function ServicesTariffsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredServices.map((srv) => (
+              {visibleServices.map((srv) => (
                 <TableRow key={srv.id}>
                   <TableCell className="font-mono font-bold text-xs text-teal-800">
                     {srv.code}
@@ -178,11 +197,12 @@ export default function ServicesTariffsPage() {
                       <CheckCircle2 className="w-3.5 h-3.5" /> {srv.isActive ? "Active" : "Inactive"}
                     </span>
                   </TableCell>
-                  <TableCell className="text-right"><button type="button" onClick={() => openEdit(srv)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"><Pencil className="h-3 w-3" /> Edit</button></TableCell>
+                  <TableCell className="text-right"><div className="flex justify-end gap-1"><button type="button" onClick={() => setSelectedService(srv)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"><Eye className="h-3 w-3" /> View</button><button type="button" onClick={() => openEdit(srv)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"><Pencil className="h-3 w-3" /> Edit</button><button type="button" onClick={() => toggleService(srv)} className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${srv.isActive ? "border-red-200 text-red-700 hover:bg-red-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}`}><Power className="h-3 w-3" /> {srv.isActive ? "Deactivate" : "Activate"}</button></div></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={filteredServices.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
 
@@ -241,6 +261,22 @@ export default function ServicesTariffsPage() {
           </div>
         </form>
       </Modal>
+      <ProfilePreviewModal
+        open={!!selectedService}
+        onClose={() => setSelectedService(null)}
+        title={selectedService?.name}
+        subtitle={selectedService ? `${selectedService.code} · ${selectedService.category}` : ""}
+        initials="SV"
+        badge={{ label: selectedService?.isActive ? "Active" : "Inactive", variant: selectedService?.isActive ? "success" : "default" }}
+        fields={selectedService ? [
+          { label: "Service code", value: selectedService.code },
+          { label: "Category", value: selectedService.category },
+          { label: "Department", value: selectedService.departmentName || "General Services" },
+          { label: "Standard tariff", value: formatCurrency(selectedService.basePrice) },
+          { label: "Insurance / TPA rate", value: formatCurrency(Math.round(selectedService.basePrice * 0.9)) },
+        ] : []}
+        actions={selectedService && <button type="button" onClick={() => { setSelectedService(null); openEdit(selectedService); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Edit service</button>}
+      />
     </div>
   );
 }

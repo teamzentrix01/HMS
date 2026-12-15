@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Users,
   Plus,
@@ -24,8 +25,10 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
+  Eye,
 } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
+import { ProfilePreviewModal } from "@/components/shared/profile-preview-modal";
 
 function StaffDirectoryContent() {
   const searchParams = useSearchParams();
@@ -40,6 +43,9 @@ function StaffDirectoryContent() {
   const [selectedDepartment, setSelectedDepartment] = useState("ALL");
   const [selectedRole, setSelectedRole] = useState("ALL");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [selectedStaff, setSelectedStaff] = useState(null);
 
   const [form, setForm] = useState({
     firstName: "",
@@ -135,6 +141,9 @@ function StaffDirectoryContent() {
       return true;
     });
   }, [data.staff, searchQuery, selectedDepartment, selectedRole, selectedStatus]);
+
+  const visibleStaff = filteredStaff.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [searchQuery, selectedDepartment, selectedRole, selectedStatus]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -372,18 +381,19 @@ function StaffDirectoryContent() {
                 <TableHead>Contact</TableHead>
                 <TableHead>Credential</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-slate-400">
+                  <TableCell colSpan={9} className="text-center py-12 text-slate-400">
                     Loading hospital workforce directory...
                   </TableCell>
                 </TableRow>
               ) : filteredStaff.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12">
+                  <TableCell colSpan={9} className="text-center py-12">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
                         <Search className="w-6 h-6" />
@@ -401,7 +411,7 @@ function StaffDirectoryContent() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredStaff.map((s) => (
+                visibleStaff.map((s) => (
                   <TableRow key={s.id} className="hover:bg-slate-50/80 transition-colors">
                     {/* Staff Member */}
                     <TableCell>
@@ -481,13 +491,32 @@ function StaffDirectoryContent() {
                         {s.status === "ACTIVE" ? "Active Duty" : "Inactive"}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-right"><button type="button" onClick={() => setSelectedStaff(s)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"><Eye className="h-3 w-3" /> View</button></TableCell>
                   </TableRow>
                 ))
               )}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={filteredStaff.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
+
+      <ProfilePreviewModal
+        open={!!selectedStaff}
+        onClose={() => setSelectedStaff(null)}
+        title={selectedStaff ? `${selectedStaff.roleSlug?.includes("doctor") ? "Dr. " : ""}${selectedStaff.firstName} ${selectedStaff.lastName}` : ""}
+        subtitle={selectedStaff ? `${selectedStaff.roleName || "Staff"}${selectedStaff.employeeId ? ` · ${selectedStaff.employeeId}` : ""}` : ""}
+        initials={selectedStaff ? `${selectedStaff.firstName?.[0] || ""}${selectedStaff.lastName?.[0] || ""}` : ""}
+        badge={{ label: selectedStaff?.status === "ACTIVE" ? "Active" : "Inactive", variant: selectedStaff?.status === "ACTIVE" ? "success" : "default" }}
+        fields={selectedStaff ? [
+          { label: "Department", value: selectedStaff.departmentName },
+          { label: "Specialization", value: selectedStaff.specialization || selectedStaff.designation },
+          { label: "Email", value: selectedStaff.email },
+          { label: "Phone", value: selectedStaff.phone },
+          { label: "Employee ID", value: selectedStaff.employeeId },
+          { label: "Role", value: selectedStaff.roleName || selectedStaff.roleSlug },
+        ] : []}
+      />
 
       {/* Add Staff Account Modal */}
       <Modal

@@ -89,3 +89,33 @@ export async function POST(request) {
   }
 }
 
+export async function PATCH(request) {
+  try {
+    const session = await getCurrentSession();
+    if (!session || !["super_admin", "hospital_admin"].includes(session.roleSlug)) {
+      return NextResponse.json({ error: "Forbidden: Admin clearance required" }, { status: 403 });
+    }
+    const body = await request.json();
+    const id = Number(body.id);
+    if (!id || !body.name?.trim() || !body.code?.trim() || !body.type) {
+      return NextResponse.json({ error: "Valid department details are required" }, { status: 400 });
+    }
+    const before = await db.select().from(departments).where(eq(departments.id, id)).limit(1);
+    if (!before[0]) return NextResponse.json({ error: "Department not found" }, { status: 404 });
+    const updated = await db.update(departments).set({
+      name: body.name.trim(),
+      code: body.code.toUpperCase().trim(),
+      type: body.type,
+      description: body.description || null,
+      headOfDepartment: body.headOfDepartment || null,
+      phoneExtension: body.phoneExtension || null,
+      isActive: body.isActive !== false,
+      updatedAt: new Date(),
+    }).where(eq(departments.id, id)).returning();
+    await logAuditEvent({ userId: session.id, userEmail: session.email, userRole: session.roleSlug, action: "UPDATE", module: "ADMIN", resource: "Department", resourceId: String(id), beforeState: before[0], afterState: updated[0], reason: `${updated[0].isActive ? "Updated" : "Deactivated"} department ${updated[0].name}` });
+    return NextResponse.json({ success: true, department: updated[0] });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+

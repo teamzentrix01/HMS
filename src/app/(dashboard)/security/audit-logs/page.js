@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { ShieldCheck, Search, Eye, Filter } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState([]);
@@ -16,6 +17,8 @@ export default function AuditLogsPage() {
   const [moduleFilter, setModuleFilter] = useState("ALL");
   const [actionFilter, setActionFilter] = useState("ALL");
   const [selectedLog, setSelectedLog] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchLogs = async () => {
     try {
@@ -36,7 +39,10 @@ export default function AuditLogsPage() {
 
   useEffect(() => {
     fetchLogs();
+    setPage(1);
   }, [moduleFilter, actionFilter]);
+
+  const visibleLogs = logs.slice((page - 1) * pageSize, page * pageSize);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -129,7 +135,7 @@ export default function AuditLogsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logs.map((log) => (
+              {visibleLogs.map((log) => (
                 <TableRow key={log.id}>
                   <TableCell className="font-mono text-xs text-slate-500 whitespace-nowrap">
                     {formatDateTime(log.createdAt)}
@@ -172,6 +178,7 @@ export default function AuditLogsPage() {
               ))}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={logs.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
 

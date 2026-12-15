@@ -21,20 +21,26 @@ import {
   Plus,
   Trash2,
   Pencil,
+  Eye,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { ProfilePreviewModal } from "@/components/shared/profile-preview-modal";
 
 export default function PatientsDirectoryPage() {
   const cleanName = (value) => value.replace(/[^A-Za-z .'-]/g, "");
   const cleanDigits = (value, max) => value.replace(/\D/g, "").slice(0, max);
   const [patientsList, setPatientsList] = useState([]);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, totalRecords: 0, totalPages: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [opdCategories, setOpdCategories] = useState([]);
+  const [selectedPatient, setSelectedPatient] = useState(null);
 
   // Form State
   const [form, setForm] = useState({
@@ -42,7 +48,7 @@ export default function PatientsDirectoryPage() {
     lastName: "",
     dateOfBirth: "",
     gender: "MALE",
-    bloodGroup: "B+",
+    bloodGroup: "",
     phone: "",
     email: "",
     nationalIdNumber: "",
@@ -62,13 +68,16 @@ export default function PatientsDirectoryPage() {
     conditions: [{ name: "", icdCode: "" }],
   });
 
-  const fetchPatients = async (query = "") => {
+  const fetchPatients = async (query = search, requestedPage = page, requestedLimit = pageSize) => {
     setIsLoading(true);
     try {
-      const url = query ? `/api/patients?q=${encodeURIComponent(query)}` : "/api/patients";
+      const params = new URLSearchParams({ page: String(requestedPage), limit: String(requestedLimit) });
+      if (query.trim()) params.set("q", query.trim());
+      const url = `/api/patients?${params.toString()}`;
       const res = await fetch(url);
       const data = await res.json();
       setPatientsList(data.patients || []);
+      setPagination(data.pagination || { page: requestedPage, limit: requestedLimit, totalRecords: 0, totalPages: 0 });
     } catch (err) {
       console.error(err);
     } finally {
@@ -77,13 +86,22 @@ export default function PatientsDirectoryPage() {
   };
 
   useEffect(() => {
-    fetchPatients();
+    fetchPatients(search, page, pageSize);
     fetch("/api/opd/masters/legacy").then((res) => res.json()).then((data) => setOpdCategories((data.categories || []).map((item) => item.name))).catch(() => undefined);
-  }, []);
+  }, [page, pageSize]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (page !== 1) setPage(1);
+      else fetchPatients(search, 1, pageSize);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    fetchPatients(search);
+    setPage(1);
+    fetchPatients(search, 1, pageSize);
   };
 
   // Real-time Duplicate Check when phone or name changes
@@ -198,7 +216,7 @@ export default function PatientsDirectoryPage() {
         allergies: [{ allergen: "", severity: "MODERATE", reaction: "" }],
         conditions: [{ name: "", icdCode: "" }],
       });
-      fetchPatients();
+      fetchPatients(search, page, pageSize);
     } catch (err) {
       const message = err.message === "Unauthorized"
         ? "Your session has expired. Please sign in again before registering a patient."
@@ -242,7 +260,7 @@ export default function PatientsDirectoryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Master Patient Index (MPI) & Directory
+            Patients
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Module 2: One Patient → One Medical Identity (UHID) → Longitudinal Lifetime Electronic Health Record
@@ -250,7 +268,7 @@ export default function PatientsDirectoryPage() {
         </div>
 
         <Button size="sm" onClick={() => setIsModalOpen(true)} className="gap-1.5">
-          <UserPlus className="w-4 h-4" /> Register New Patient
+          <UserPlus className="w-4 h-4" /> Register Patient
         </Button>
       </div>
 
@@ -260,7 +278,7 @@ export default function PatientsDirectoryPage() {
           <form onSubmit={handleSearchSubmit} className="flex gap-2">
             <div className="relative flex-1">
               <Input
-                placeholder="Search by UHID (e.g. JGY-2026-01001), patient name, mobile number, or Aadhaar ID..."
+                placeholder="Search by patient name, UHID, or mobile number"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -338,6 +356,9 @@ export default function PatientsDirectoryPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button type="button" onClick={() => setSelectedPatient(p)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800">
+                          <Eye className="h-3 w-3" /> View
+                        </button>
                         <Link
                           href={`/patients/${p.id}`}
                           className="px-2.5 py-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 rounded-md border border-teal-200 transition-colors"
@@ -355,9 +376,28 @@ export default function PatientsDirectoryPage() {
                   </TableRow>
                 );
               })}
+              {!isLoading && patientsList.length === 0 && (
+                <TableRow><TableCell colSpan={8} className="py-12 text-center text-sm text-slate-500">
+                  {search ? "No patients match this search." : "No patients registered yet."}
+                </TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>
+        <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <span>Showing {pagination.totalRecords ? ((pagination.page - 1) * pagination.limit) + 1 : 0}–{Math.min(pagination.page * pagination.limit, pagination.totalRecords)} of {pagination.totalRecords} patients</span>
+          <div className="flex items-center gap-2">
+            <label htmlFor="patient-page-size">Rows</label>
+            <select id="patient-page-size" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className="h-8 rounded-md border border-slate-300 bg-white px-2">
+              {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+            <button type="button" disabled={page <= 1} onClick={() => setPage(1)} className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40">First</button>
+            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40">Prev</button>
+            <span className="min-w-16 text-center">{pagination.totalPages ? `${page} / ${pagination.totalPages}` : "0 / 0"}</span>
+            <button type="button" disabled={!pagination.hasNextPage} onClick={() => setPage((value) => value + 1)} className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40">Next</button>
+            <button type="button" disabled={!pagination.totalPages || page >= pagination.totalPages} onClick={() => setPage(pagination.totalPages)} className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40">Last</button>
+          </div>
+        </div>
       </Card>
 
       {/* Registration Modal with Duplicate Prevention */}
@@ -719,6 +759,23 @@ export default function PatientsDirectoryPage() {
           </div>
         </form>
       </Modal>
+      <ProfilePreviewModal
+        open={!!selectedPatient}
+        onClose={() => setSelectedPatient(null)}
+        title={selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : ""}
+        subtitle={selectedPatient?.uhid ? `UHID ${selectedPatient.uhid}` : "Patient profile"}
+        initials={selectedPatient ? `${selectedPatient.firstName?.[0] || ""}${selectedPatient.lastName?.[0] || ""}` : ""}
+        badge={{ label: selectedPatient?.status || "ACTIVE", variant: "success" }}
+        fields={selectedPatient ? [
+          { label: "Gender / age", value: `${selectedPatient.gender || "-"} / ${selectedPatient.dateOfBirth ? `${new Date().getFullYear() - new Date(selectedPatient.dateOfBirth).getFullYear()} yrs` : "-"}` },
+          { label: "Blood group", value: selectedPatient.bloodGroup || "Not recorded" },
+          { label: "Mobile", value: selectedPatient.phone },
+          { label: "Email", value: selectedPatient.email },
+          { label: "City", value: selectedPatient.city },
+          { label: "Emergency contact", value: selectedPatient.emergencyContactName ? `${selectedPatient.emergencyContactName} (${selectedPatient.emergencyContactRelation || "Kin"})` : "Not recorded" },
+        ] : []}
+        actions={selectedPatient && <><Link href={`/patients/${selectedPatient.id}`} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">Open EHR</Link><Link href={`/patients/${selectedPatient.id}?edit=1`} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Edit patient</Link></>}
+      />
     </div>
   );
 }

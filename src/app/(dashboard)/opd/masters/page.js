@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Pagination } from "@/components/ui/pagination";
 import { Building2, ChevronRight, ClipboardList, CreditCard, Database, Layers3, Pencil, Plus, Search, Save, Stethoscope, Trash2, UsersRound, X } from "lucide-react";
 
 const tabs = [
@@ -22,6 +23,12 @@ const visitTypes = ["NEW CONSULTATION", "FOLLOW-UP", "REVIEW", "EMERGENCY", "INV
 export default function OpdMastersPage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [search, setSearch] = useState("");
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState(null);
+  const [serviceSaving, setServiceSaving] = useState(false);
+  const [serviceForm, setServiceForm] = useState({ name: "", code: "", baseCharge: "", category: "INVESTIGATION", isActive: true });
+  const [servicePage, setServicePage] = useState(1);
+  const [servicePageSize, setServicePageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({ departments: [], services: [], tariffs: [], staff: [] });
   const [legacy, setLegacy] = useState({ serviceHeads: [], categories: [], diagnoses: [], doctors: [], services: [], tariffs: [], serviceRates: [], categoryRates: [] });
@@ -75,11 +82,58 @@ export default function OpdMastersPage() {
   };
 
   const doctors = useMemo(() => legacy.doctors.length ? legacy.doctors : data.staff.filter((item) => ["doctor", "resident_doctor", "emergency_doctor"].includes(item.roleSlug)), [legacy.doctors, data.staff]);
-  const services = useMemo(() => legacy.services.length ? legacy.services : data.services, [legacy.services, data.services]);
+  const services = useMemo(() => [
+    ...legacy.services.map((item) => ({ ...item, sourceSystem: item.sourceSystem || "HIS_SQLSERVER" })),
+    ...data.services.map((item) => ({ ...item, sourceSystem: item.sourceSystem || "HMS" })),
+  ], [legacy.services, data.services]);
   const filteredServices = useMemo(() => services.filter((service) => {
     const query = search.trim().toLowerCase();
     return !query || `${service.name} ${service.code} ${service.category} ${service.departmentName || ""}`.toLowerCase().includes(query);
-  }).slice(0, 100), [services, search]);
+  }), [services, search]);
+  const visibleServices = filteredServices.slice((servicePage - 1) * servicePageSize, servicePage * servicePageSize);
+  useEffect(() => setServicePage(1), [search]);
+
+  const openServiceEditor = (service = null) => {
+    setEditingService(service);
+    setServiceForm({
+      name: service?.name || "",
+      code: service?.code || "",
+      baseCharge: service?.baseCharge ?? service?.basePrice ?? "",
+      category: service?.category || "INVESTIGATION",
+      isActive: service?.isActive !== false,
+    });
+    setServiceModalOpen(true);
+  };
+
+  const saveService = async (event) => {
+    event.preventDefault();
+    setServiceSaving(true);
+    try {
+      const isLegacy = editingService?.sourceSystem === "HIS_SQLSERVER";
+      const response = await fetch(isLegacy ? "/api/opd/masters/legacy" : "/api/admin/services-tariffs", {
+        method: editingService ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editingService ? { ...serviceForm, id: editingService.id, basePrice: serviceForm.baseCharge } : { ...serviceForm, basePrice: serviceForm.baseCharge }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to save service");
+      setServiceModalOpen(false);
+      const [serviceData, legacyData] = await Promise.all([
+        fetch("/api/admin/services-tariffs").then((res) => res.json()),
+        fetch("/api/opd/masters/legacy").then((res) => res.json()),
+      ]);
+      setData((current) => ({ ...current, services: serviceData.services || current.services, tariffs: serviceData.tariffs || current.tariffs }));
+      setLegacy((current) => ({ ...current, ...(legacyData.services ? legacyData : {}) }));
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      setServiceSaving(false);
+    }
+  };
+
+  if (activeTab === "services") {
+    return <div className="space-y-5"><div className="flex items-center justify-between"><div><h1 className="text-2xl font-bold text-slate-900">OPD Services</h1><p className="text-sm text-slate-500">Create, edit, activate or deactivate authorized services.</p></div><div className="flex gap-2"><button type="button" onClick={() => openServiceEditor()} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white"><Plus className="mr-1 inline h-3.5 w-3.5" />Create service</button><button type="button" onClick={() => setActiveTab("overview")} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Back to Masters</button></div></div><Card><CardContent className="p-0"><div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-slate-900">HIS OPD service catalog</h2><p className="text-xs text-slate-500">Search and paginate the complete service catalog.</p></div><div className="relative w-full sm:w-80"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search service or code..." className="pl-9" /></div></div><Table><TableHeader><TableRow>{["Legacy ID", "Code", "Service", "Service head", "Base rate", "Status", "Actions"].map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{visibleServices.map((item) => <TableRow key={`${item.sourceSystem}-${item.id}`}><TableCell className="font-mono text-xs text-teal-800">{item.legacyId || item.id}</TableCell><TableCell className="font-mono text-xs">{item.code || "—"}</TableCell><TableCell className="font-semibold">{item.name}<div className="text-[10px] font-normal text-slate-400">{item.sourceSystem}</div></TableCell><TableCell className="text-xs text-slate-600">{item.legacyHeadId || "—"}</TableCell><TableCell className="font-semibold">₹{Number(item.baseCharge ?? item.basePrice ?? 0).toLocaleString("en-IN")}</TableCell><TableCell><Badge variant={item.isActive ? "success" : "outline"}>{item.isActive ? "Active" : "Inactive"}</Badge></TableCell><TableCell><div className="flex justify-end gap-1"><button type="button" onClick={() => openServiceEditor(item)} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="mr-1 inline h-3 w-3" />Edit</button><button type="button" onClick={() => openServiceEditor(item)} className={`rounded-md border px-2 py-1 text-xs font-semibold ${item.isActive ? "border-red-200 text-red-700 hover:bg-red-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}`}><Power className="mr-1 inline h-3 w-3" />{item.isActive ? "Deactivate" : "Activate"}</button></div></TableCell></TableRow>)}{!visibleServices.length && <TableRow><TableCell colSpan={7} className="py-10 text-center text-sm text-slate-400">{loading ? "Loading services..." : "No services found."}</TableCell></TableRow>}</TableBody></Table><Pagination page={servicePage} pageSize={servicePageSize} total={filteredServices.length} onPageChange={setServicePage} onPageSizeChange={(size) => { setServicePageSize(size); setServicePage(1); }} /></CardContent></Card>{serviceModalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"><form onSubmit={saveService} className="w-full max-w-lg space-y-4 rounded-xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">{editingService ? "Edit service" : "Create service"}</h2><button type="button" onClick={() => setServiceModalOpen(false)}><X className="h-4 w-4" /></button></div><Input label="Service name" value={serviceForm.name} onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })} required /><div className="grid grid-cols-2 gap-3"><Input label="Service code" value={serviceForm.code} onChange={(e) => setServiceForm({ ...serviceForm, code: e.target.value })} /><Input label="Base rate" type="number" min="0" value={serviceForm.baseCharge} onChange={(e) => setServiceForm({ ...serviceForm, baseCharge: e.target.value })} required /></div><label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={serviceForm.isActive} onChange={(e) => setServiceForm({ ...serviceForm, isActive: e.target.checked })} /> Active for new workflows</label><div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><button type="button" onClick={() => setServiceModalOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Cancel</button><button type="submit" disabled={serviceSaving} className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{serviceSaving ? "Saving..." : "Save service"}</button></div></form></div>}</div>;
+  }
 
   return (
     <div className="space-y-5">
@@ -138,7 +192,13 @@ export default function OpdMastersPage() {
 
 function MasterCard({ icon: Icon, title, value, description, tone }) { return <Card><CardContent className="flex items-center gap-3 p-4"><div className={`rounded-xl p-3 ${tone === "teal" ? "bg-teal-50 text-teal-700" : tone === "blue" ? "bg-blue-50 text-blue-700" : tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-amber-50 text-amber-700"}`}><Icon className="h-5 w-5" /></div><div><p className="text-2xl font-bold text-slate-900">{value}</p><p className="text-xs font-bold text-slate-700">{title}</p><p className="text-[11px] text-slate-500">{description}</p></div></CardContent></Card>; }
 function MasterGroup({ title, items, onSelect }) { return <div className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold text-slate-900">{title}</h3><div className="mt-3 space-y-1">{items.map((item) => <button key={item} type="button" onClick={() => onSelect(item)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-600 hover:bg-teal-50 hover:text-teal-800"><span>{item}</span><ChevronRight className="h-4 w-4" /></button>)}</div></div>; }
-function MasterTable({ title, subtitle, headers, rows, empty }) { return <Card><CardContent className="p-0"><div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-900">{title}</h2><p className="text-xs text-slate-500">{subtitle}</p></div><Table><TableHeader><TableRow>{headers.map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{rows.map((row, index) => <TableRow key={`${row[0]}-${index}`}>{row.map((cell, cellIndex) => <TableCell key={`${cell}-${cellIndex}`} className={cellIndex === 0 ? "font-semibold" : "text-xs text-slate-600"}>{cell}</TableCell>)}</TableRow>)}{!rows.length && <TableRow><TableCell colSpan={headers.length} className="py-10 text-center text-sm text-slate-400">{empty}</TableCell></TableRow>}</TableBody></Table></CardContent></Card>; }
+function MasterTable({ title, subtitle, headers, rows, empty }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [rows.length]);
+  return <Card><CardContent className="p-0"><div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-900">{title}</h2><p className="text-xs text-slate-500">{subtitle}</p></div><Table><TableHeader><TableRow>{headers.map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{visibleRows.map((row, index) => <TableRow key={`${row[0]}-${index}`}>{row.map((cell, cellIndex) => <TableCell key={`${cell}-${cellIndex}`} className={cellIndex === 0 ? "font-semibold" : "text-xs text-slate-600"}>{cell}</TableCell>)}</TableRow>)}{!visibleRows.length && <TableRow><TableCell colSpan={headers.length} className="py-10 text-center text-sm text-slate-400">{empty}</TableCell></TableRow>}</TableBody></Table><Pagination page={page} pageSize={pageSize} total={rows.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} /></CardContent></Card>;
+}
 function ReferenceCard({ title, items, description, editable, onChange }) {
   const [newItem, setNewItem] = useState("");
   const addItem = () => { const value = newItem.trim(); if (!value || items.includes(value)) return; onChange([...items, value]); setNewItem(""); };

@@ -18,11 +18,14 @@ import {
 } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 
 export default function DoctorOpdQueuePage() {
   const [encountersList, setEncountersList] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchQueue = async () => {
     setIsLoading(true);
@@ -57,6 +60,8 @@ export default function DoctorOpdQueuePage() {
     const dept = (item.departmentName || "").toLowerCase();
     return doc.includes(q) || pat.includes(q) || uhid.includes(q) || token.includes(q) || dept.includes(q);
   });
+  const visibleEncounters = filteredEncounters.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -143,7 +148,7 @@ export default function DoctorOpdQueuePage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredEncounters.map((item) => (
+                visibleEncounters.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
                       {item.tokenNumber ? (
@@ -207,6 +212,7 @@ export default function DoctorOpdQueuePage() {
               )}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={filteredEncounters.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
     </div>

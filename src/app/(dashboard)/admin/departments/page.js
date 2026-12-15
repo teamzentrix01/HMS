@@ -7,12 +7,16 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { Building2, Plus, Phone, CheckCircle2 } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
+import { Building2, Plus, Phone, CheckCircle2, Pencil, Power, Eye } from "lucide-react";
+import { ProfilePreviewModal } from "@/components/shared/profile-preview-modal";
 
 export default function DepartmentsPage() {
   const [data, setData] = useState({ departments: [], units: [], rooms: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState(null);
+  const [selectedDepartment, setSelectedDepartment] = useState(null);
   const [form, setForm] = useState({
     name: "",
     code: "",
@@ -22,6 +26,10 @@ export default function DepartmentsPage() {
     phoneExtension: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const visibleDepartments = data.departments.slice((page - 1) * pageSize, page * pageSize);
 
   const fetchDepts = async () => {
     try {
@@ -67,6 +75,40 @@ export default function DepartmentsPage() {
     }
   };
 
+  const openEdit = (department) => {
+    setEditingDepartment(department);
+    setForm({ name: department.name || "", code: department.code || "", type: department.type || "CLINICAL", description: department.description || "", headOfDepartment: department.headOfDepartment || "", phoneExtension: department.phoneExtension || "" });
+    setIsModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/departments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, id: editingDepartment.id, isActive: editingDepartment.isActive }) });
+      if (!res.ok) throw new Error((await res.json()).error || "Unable to update department");
+      setIsModalOpen(false);
+      setEditingDepartment(null);
+      fetchDepts();
+    } catch (err) {
+      window.alert(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const toggleDepartment = async (department) => {
+    const nextActive = !department.isActive;
+    if (!window.confirm(`${nextActive ? "Activate" : "Deactivate"} ${department.name}?`)) return;
+    try {
+      const res = await fetch("/api/admin/departments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...department, id: department.id, isActive: nextActive }) });
+      if (!res.ok) throw new Error((await res.json()).error || "Unable to change department status");
+      fetchDepts();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  };
+
   const typeVariants = {
     CLINICAL: "teal",
     DIAGNOSTIC: "purple",
@@ -86,7 +128,7 @@ export default function DepartmentsPage() {
             Clinical specialties, diagnostic laboratories, inpatient wards, and administrative wings
           </p>
         </div>
-        <Button size="sm" onClick={() => setIsModalOpen(true)} className="gap-1.5">
+        <Button size="sm" onClick={() => { setEditingDepartment(null); setIsModalOpen(true); }} className="gap-1.5">
           <Plus className="w-4 h-4" /> Add Department
         </Button>
       </div>
@@ -108,10 +150,11 @@ export default function DepartmentsPage() {
                 <TableHead>Head of Department (HOD)</TableHead>
                 <TableHead>Extension</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.departments.map((dept) => (
+              {visibleDepartments.map((dept) => (
                 <TableRow key={dept.id}>
                   <TableCell className="font-mono font-bold text-teal-800 text-xs">
                     {dept.code}
@@ -132,14 +175,16 @@ export default function DepartmentsPage() {
                     {dept.phoneExtension || "-"}
                   </TableCell>
                   <TableCell>
-                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                    <span className={`inline-flex items-center gap-1 text-xs font-medium ${dept.isActive ? "text-emerald-700" : "text-slate-400"}`}>
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {dept.isActive ? "Active" : "Inactive"}
                     </span>
                   </TableCell>
+                  <TableCell className="text-right"><div className="flex justify-end gap-1"><button type="button" onClick={() => setSelectedDepartment(dept)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Eye className="h-3 w-3" /> View</button><button type="button" onClick={() => openEdit(dept)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="h-3 w-3" /> Edit</button><button type="button" onClick={() => toggleDepartment(dept)} className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${dept.isActive ? "border-red-200 text-red-700 hover:bg-red-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}`}><Power className="h-3 w-3" /> {dept.isActive ? "Deactivate" : "Activate"}</button></div></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={data.departments.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
 
@@ -194,10 +239,10 @@ export default function DepartmentsPage() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Add Hospital Department"
+        title={editingDepartment ? "Edit Hospital Department" : "Add Hospital Department"}
         description="Register a new clinical, diagnostic or operational department"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={editingDepartment ? handleSave : handleCreate} className="space-y-4">
           <Input
             label="Department Name"
             placeholder="e.g. Nephrology & Renal Care"
@@ -249,11 +294,27 @@ export default function DepartmentsPage() {
               Cancel
             </Button>
             <Button type="submit" size="sm" isLoading={isSubmitting}>
-              Create Department
+              {editingDepartment ? "Save Department" : "Create Department"}
             </Button>
           </div>
         </form>
       </Modal>
+      <ProfilePreviewModal
+        open={!!selectedDepartment}
+        onClose={() => setSelectedDepartment(null)}
+        title={selectedDepartment?.name}
+        subtitle={selectedDepartment ? `${selectedDepartment.code} · ${selectedDepartment.type}` : ""}
+        initials={selectedDepartment?.code?.slice(0, 2)}
+        badge={{ label: selectedDepartment?.isActive ? "Active" : "Inactive", variant: selectedDepartment?.isActive ? "success" : "default" }}
+        fields={selectedDepartment ? [
+          { label: "Department code", value: selectedDepartment.code },
+          { label: "Category", value: selectedDepartment.type },
+          { label: "Head of department", value: selectedDepartment.headOfDepartment },
+          { label: "Phone extension", value: selectedDepartment.phoneExtension },
+          { label: "Description", value: selectedDepartment.description },
+        ] : []}
+        actions={selectedDepartment && <button type="button" onClick={() => { setSelectedDepartment(null); openEdit(selectedDepartment); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Edit department</button>}
+      />
     </div>
   );
 }

@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Bell, Flame, AlertCircle, ShieldAlert, Info, CheckCheck } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 
 export default function NotificationsCenterPage() {
   const [notifications, setNotifications] = useState([]);
   const [filterPriority, setFilterPriority] = useState("ALL");
   const [filterCategory, setFilterCategory] = useState("ALL");
   const [isLoading, setIsLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchNotifications = async () => {
     try {
@@ -55,6 +58,8 @@ export default function NotificationsCenterPage() {
     if (filterCategory !== "ALL" && n.category !== filterCategory) return false;
     return true;
   });
+  const visibleNotifications = filtered.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [filterPriority, filterCategory]);
 
   return (
     <div className="space-y-6">
@@ -101,7 +106,7 @@ export default function NotificationsCenterPage() {
       </div>
 
       <div className="space-y-3">
-        {filtered.map((n) => (
+        {visibleNotifications.map((n) => (
           <div
             key={n.id}
             className={`p-4 rounded-xl border transition-colors flex items-start justify-between gap-4 ${
@@ -150,6 +155,7 @@ export default function NotificationsCenterPage() {
           </div>
         ))}
       </div>
+      <Pagination page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
     </div>
   );
 }

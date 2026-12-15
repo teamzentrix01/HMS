@@ -6,7 +6,7 @@ import {
   patientConditions,
   numberingRules,
 } from "@/db/schema";
-import { ilike, or, eq, sql } from "drizzle-orm";
+import { ilike, or, eq, sql, count } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { eventBus } from "@/lib/events/event-bus";
@@ -20,33 +20,42 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q") || "";
+    const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+    const limit = Math.min(100, Math.max(10, Number.parseInt(searchParams.get("limit") || "10", 10) || 10));
+    const offset = (page - 1) * limit;
 
-    let patientList;
-    if (query.trim()) {
+    const whereClause = query.trim()
+      ? (() => {
       const pattern = `%${query.trim()}%`;
-      patientList = await db
-        .select()
-        .from(patients)
-        .where(
-          or(
-            ilike(patients.uhid, pattern),
-            ilike(patients.firstName, pattern),
-            ilike(patients.lastName, pattern),
-            ilike(patients.phone, pattern),
-            ilike(patients.nationalIdNumber, pattern)
-          )
-        )
-        .orderBy(patients.firstName)
-        .limit(20);
-    } else {
-      patientList = await db
-        .select()
-        .from(patients)
-        .orderBy(sql`${patients.createdAt} DESC`)
-        .limit(50);
-    }
+      return or(
+        ilike(patients.uhid, pattern),
+        ilike(patients.firstName, pattern),
+        ilike(patients.lastName, pattern),
+        ilike(patients.phone, pattern),
+        ilike(patients.nationalIdNumber, pattern),
+        sql`CONCAT(${patients.firstName}, ' ', ${patients.lastName}) ILIKE ${pattern}`
+      );
+    })()
+      : undefined;
 
-    return NextResponse.json({ patients: patientList });
+    const [patientList, totalResult] = await Promise.all([
+      db.select().from(patients).where(whereClause).orderBy(sql`${patients.createdAt} DESC`, patients.id).limit(limit).offset(offset),
+      db.select({ total: count() }).from(patients).where(whereClause),
+    ]);
+    const totalRecords = Number(totalResult[0]?.total || 0);
+    const totalPages = Math.ceil(totalRecords / limit);
+
+    return NextResponse.json({
+      patients: patientList,
+      pagination: {
+        page,
+        limit,
+        totalRecords,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+    });
   } catch (err) {
     console.error("GET patients error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });

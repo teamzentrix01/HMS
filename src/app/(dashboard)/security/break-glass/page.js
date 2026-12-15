@@ -6,10 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { ShieldAlert, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 
 export default function BreakGlassMonitorPage() {
   const [records, setRecords] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const visibleRecords = records.slice((page - 1) * pageSize, page * pageSize);
 
   const fetchRecords = async () => {
     try {
@@ -63,7 +67,7 @@ export default function BreakGlassMonitorPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {records.map((r) => {
+              {visibleRecords.map((r) => {
                 const isExpired = new Date(r.expiresAt) < new Date();
                 return (
                   <TableRow key={r.id}>
@@ -96,6 +100,7 @@ export default function BreakGlassMonitorPage() {
               })}
             </TableBody>
           </Table>
+          <Pagination page={page} pageSize={pageSize} total={records.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         </CardContent>
       </Card>
     </div>

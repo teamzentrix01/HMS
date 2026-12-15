@@ -30,10 +30,22 @@ import { cn } from "@/lib/utils";
 export function Sidebar({ user }) {
   const pathname = usePathname();
   const role = user?.roleSlug || "hospital_admin";
+  const [collapsed, setCollapsed] = React.useState(false);
   const [openMenus, setOpenMenus] = React.useState({
     "OPD Masters": pathname.startsWith("/opd/masters"),
     Reports: pathname.startsWith("/opd/reports"),
   });
+
+  React.useEffect(() => {
+    setCollapsed(window.localStorage.getItem("jigyasa.sidebar.collapsed") === "true");
+    const handleToggle = () => setCollapsed((value) => {
+      const next = !value;
+      window.localStorage.setItem("jigyasa.sidebar.collapsed", String(next));
+      return next;
+    });
+    window.addEventListener("jigyasa:toggle-sidebar", handleToggle);
+    return () => window.removeEventListener("jigyasa:toggle-sidebar", handleToggle);
+  }, []);
 
   const getNavItems = () => {
     // 1. Super Admin & Hospital Admin
@@ -269,13 +281,13 @@ export function Sidebar({ user }) {
   const mobileItems = navGroups.flatMap((group) => group.items).slice(0, 4);
 
   return (
-    <aside className="dashboard-shell-sidebar smartcare-sidebar w-64 text-white flex flex-col shrink-0 select-none transition-[width] duration-200">
+    <aside className={cn("dashboard-shell-sidebar smartcare-sidebar flex flex-col shrink-0 select-none transition-[width] duration-200 text-slate-700", collapsed ? "w-[4.5rem] sidebar-collapsed" : "w-60")}>
       {/* Brand Header */}
-      <div className="h-[4.5rem] flex items-center px-5 gap-3">
+      <div className={cn("h-16 flex items-center gap-3 border-b border-slate-100", collapsed ? "justify-center px-2" : "px-4")}>
         <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-[#08a4b1] font-black text-lg tracking-wider shadow-md">
           ✚
         </div>
-        <div className="flex flex-col">
+        <div className="flex flex-col sidebar-brand-copy">
           <span className="sidebar-brand-copy font-bold text-sm tracking-wide text-white leading-tight">
             HMS
           </span>
@@ -286,10 +298,10 @@ export function Sidebar({ user }) {
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+      <nav className={cn("flex-1 overflow-y-auto py-4 space-y-4", collapsed ? "px-2" : "px-3")}>
         {navGroups.map((group, idx) => (
           <div key={idx} className="space-y-1">
-            <h4 className="sidebar-category px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+            <h4 className="sidebar-category px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
               {group.category}
             </h4>
             <div className="space-y-0.5 pt-1">
@@ -306,10 +318,10 @@ export function Sidebar({ user }) {
                         data-active={isActive ? "true" : "false"}
                         className={cn(
                           "flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-all group",
-                          isActive ? "text-white shadow-xs font-semibold" : "text-white/80 hover:text-white"
+                          isActive ? "text-teal-800 font-semibold" : "text-slate-600 hover:text-slate-900"
                         )}
                       >
-                        <Icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-white" : "text-white/75 group-hover:text-white")} />
+                        <Icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-teal-700" : "text-slate-400 group-hover:text-slate-700")} />
                         <span className="sidebar-label truncate">{item.label}</span>
                       </Link>
                       {hasChildren && (
@@ -317,14 +329,14 @@ export function Sidebar({ user }) {
                           type="button"
                           aria-label={`${isExpanded ? "Collapse" : "Expand"} ${item.label}`}
                           onClick={() => setOpenMenus((current) => ({ ...current, [item.label]: !isExpanded }))}
-                          className="mr-1 rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                          className="mr-1 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                         >
                           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", isExpanded && "rotate-180")} />
                         </button>
                       )}
                     </div>
                     {hasChildren && isExpanded && (
-                      <div className="ml-5 border-l border-white/20 pl-3 py-1 space-y-0.5">
+                      <div className="ml-5 border-l border-slate-200 pl-3 py-1 space-y-0.5">
                         {item.children.map((child) => {
                           const childActive = pathname === child.href;
                           return (
@@ -333,7 +345,7 @@ export function Sidebar({ user }) {
                               href={child.href}
                               className={cn(
                                 "block rounded-lg px-3 py-2 text-xs transition-colors",
-                                childActive ? "bg-white/15 font-semibold text-white" : "text-white/65 hover:bg-white/10 hover:text-white"
+                                childActive ? "bg-teal-50 font-semibold text-teal-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
                               )}
                             >
                               {child.label}

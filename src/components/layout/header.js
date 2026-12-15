@@ -14,6 +14,7 @@ import {
   Users,
   Shield,
   Sparkles,
+  PanelLeft,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { GlobalSearchModal } from "./global-search-modal";
@@ -140,6 +141,14 @@ export function Header({ user }) {
   return (
     <>
       <header className="h-[4.5rem] bg-white/95 backdrop-blur border-b border-slate-200/90 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-[0_1px_8px_rgba(15,23,42,0.04)]">
+        <button
+          type="button"
+          aria-label="Toggle sidebar"
+          onClick={() => window.dispatchEvent(new CustomEvent("jigyasa:toggle-sidebar"))}
+          className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-teal-700"
+        >
+          <PanelLeft className="h-4 w-4" />
+        </button>
         {/* Left: Prominent Live Employee & Patient Search Bar */}
         <div ref={searchContainerRef} className="relative flex-1 max-w-xl">
           <div className="relative">
