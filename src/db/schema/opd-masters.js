@@ -10,6 +10,16 @@ export const opdServiceHeads = pgTable("opd_service_heads", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const opdLegacyDepartments = pgTable("opd_legacy_departments", {
+  id: serial("id").primaryKey(),
+  legacyId: integer("legacy_id").notNull().unique(),
+  name: text("name").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  sourceSystem: text("source_system").default("HIS_SQLSERVER").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const opdMasterCategories = pgTable("opd_master_categories", {
   id: serial("id").primaryKey(),
   legacyId: integer("legacy_id").notNull().unique(),

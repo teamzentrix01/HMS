@@ -53,23 +53,27 @@ async function main() {
   try {
     await client.query("BEGIN");
 
-    const departments = sqlRows("SELECT dept_kid, dept_ename, dept_status FROM dbo.h_dept WHERE dept_status = 'A'");
+    // Import the complete HIS master, including inactive rows. Inactive entries
+    // remain visible in the master audit and are blocked from new workflows by
+    // is_active; filtering them here made the counts differ from HIS.
+    const departments = sqlRows("SELECT dept_kid, dept_ename, dept_status FROM dbo.h_dept");
+    await upsertMany(client, "opd_legacy_departments", "legacy_id", departments.map(([legacyId, name, status]) => ({ legacy_id: Number(legacyId), name: name.trim(), is_active: active(status) })));
     await upsertMany(client, "opd_service_heads", "legacy_id", departments.map(([legacyId, name, status]) => ({ legacy_id: Number(legacyId), name, is_active: active(status) })));
     summary.departmentsAsHeads = departments.length;
 
-    const categories = sqlRows("SELECT pct_kid, pct_ename, pct_status, pct_type FROM dbo.h_pct WHERE pct_status = 'A'");
+    const categories = sqlRows("SELECT pct_kid, pct_ename, pct_status, pct_type FROM dbo.h_pct");
     await upsertMany(client, "opd_master_categories", "legacy_id", categories.map(([legacyId, name, status, type]) => ({ legacy_id: Number(legacyId), name, category_type: textOrNull(type), is_active: active(status) })));
     summary.categories = categories.length;
 
-    const diagnoses = sqlRows("SELECT Diagnosis_kid, Diagnosis_ename, Diagnosis_Status, Diagnosis_deptid FROM dbo.CL_Diagnosis WHERE Diagnosis_Status = 'A'");
+    const diagnoses = sqlRows("SELECT Diagnosis_kid, Diagnosis_ename, Diagnosis_Status, Diagnosis_deptid FROM dbo.CL_Diagnosis");
     await upsertMany(client, "opd_master_diagnoses", "legacy_id", diagnoses.map(([legacyId, name, status, departmentId]) => ({ legacy_id: Number(legacyId), name, legacy_department_id: intOrNull(departmentId), is_active: active(status) })));
     summary.diagnoses = diagnoses.length;
 
-    const doctors = sqlRows("SELECT doc_kid, doc_ename, doc_regnno, doc_deptid, doc_qual, doc_designation, doc_actflg FROM dbo.h_doc WHERE doc_actflg = 'Y'");
+    const doctors = sqlRows("SELECT doc_kid, doc_ename, doc_regnno, doc_deptid, doc_qual, doc_designation, doc_actflg FROM dbo.h_doc");
     await upsertMany(client, "opd_legacy_doctors", "legacy_id", doctors.map(([legacyId, name, registrationNumber, departmentId, qualification, designation, status]) => ({ legacy_id: Number(legacyId), name, registration_number: textOrNull(registrationNumber), legacy_department_id: intOrNull(departmentId), qualification: textOrNull(qualification), designation: textOrNull(designation), is_active: active(status) })));
     summary.doctors = doctors.length;
 
-    const services = sqlRows("SELECT sdt_kid, sdt_code, sdt_ename, sdt_chrg, sdt_shdid, sdt_actflg FROM dbo.h_sdt WHERE sdt_actflg = 'Y'");
+    const services = sqlRows("SELECT sdt_kid, sdt_code, sdt_ename, sdt_chrg, sdt_shdid, sdt_actflg FROM dbo.h_sdt");
     summary.services = services.length;
     const headIds = new Set();
     const serviceRows = services.map(([legacyId, code, name, charge, headId, status]) => {

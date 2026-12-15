@@ -652,6 +652,15 @@ export async function runMigrations() {
 
     // 30b. OPD legacy master mappings. These preserve source IDs during controlled HIS import.
     await client.query(`
+      CREATE TABLE IF NOT EXISTS opd_legacy_departments (
+        id SERIAL PRIMARY KEY,
+        legacy_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HIS_SQLSERVER' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS opd_service_heads (
         id SERIAL PRIMARY KEY,
         legacy_id INTEGER NOT NULL UNIQUE,

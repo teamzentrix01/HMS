@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pagination } from "@/components/ui/pagination";
-import { Building2, ChevronRight, ClipboardList, CreditCard, Database, Layers3, Pencil, Plus, Search, Save, Stethoscope, Trash2, UsersRound, X } from "lucide-react";
+import { Building2, ChevronRight, ClipboardList, CreditCard, Database, Layers3, Pencil, Plus, Power, Search, Save, Stethoscope, Trash2, UsersRound, X } from "lucide-react";
 
 const tabs = [
   { id: "overview", label: "Master overview", icon: Database },
@@ -29,7 +29,7 @@ export default function OpdMastersPage() {
   const [servicePageSize, setServicePageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({ departments: [], services: [], tariffs: [], staff: [] });
-  const [legacy, setLegacy] = useState({ serviceHeads: [], categories: [], diagnoses: [], doctors: [], services: [], tariffs: [], serviceRates: [], categoryRates: [] });
+  const [legacy, setLegacy] = useState({ departments: [], serviceHeads: [], categories: [], diagnoses: [], doctors: [], services: [], tariffs: [], serviceRates: [], categoryRates: [] });
   const [rules, setRules] = useState({ categories: [], visitTypes: [], paymentModes: [], clinicalReferences: [] });
   const [editingRules, setEditingRules] = useState(false);
   const [ruleDraft, setRuleDraft] = useState({ categories: [], visitTypes: [], paymentModes: [], clinicalReferences: [] });
@@ -157,7 +157,7 @@ export default function OpdMastersPage() {
       {activeTab === "overview" && <>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <MasterCard icon={UsersRound} title="Patient categories" value={legacy.categories.length || rules.categories.length} description="Imported HIS payer categories" tone="teal" />
-          <MasterCard icon={Building2} title="Departments / heads" value={legacy.serviceHeads.length || data.departments.length} description="Imported HIS clinical ownership" tone="blue" />
+          <MasterCard icon={Building2} title="Departments" value={legacy.departments.length || data.departments.length} description="Complete HIS department master" tone="blue" />
           <MasterCard icon={Stethoscope} title="Consultants" value={doctors.length} description="Available OPD clinicians" tone="violet" />
           <MasterCard icon={Layers3} title="Services" value={services.length} description="Imported HIS chargeable services" tone="amber" />
         </div>
@@ -168,7 +168,7 @@ export default function OpdMastersPage() {
         <div className="rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-900"><p className="font-bold">Legacy HIS mapping policy</p><p className="mt-1 text-teal-800">Existing source IDs remain preserved for historical OPD records. Inactive or duplicate legacy masters are hidden from new workflows, not deleted.</p></div>
       </>}
 
-      {activeTab === "departments" && <MasterTable title="Departments & service heads" subtitle="OPD department and service ownership references" headers={["Legacy ID", "Name", "Status"]} rows={(legacy.serviceHeads.length ? legacy.serviceHeads : data.departments).map((item) => [item.legacyId || item.id, item.name, item.isActive ? "Active" : "Inactive"])} empty={loading ? "Loading departments…" : "No departments found."} />}
+      {activeTab === "departments" && <MasterTable title="Departments" subtitle="All departments from the HIS department master. Inactive departments remain visible for audit and are blocked from new workflows." headers={["Legacy ID", "Name", "Status"]} rows={(legacy.departments.length ? legacy.departments : data.departments).map((item) => [item.legacyId || item.id, item.name, item.isActive ? "Active" : "Inactive"])} empty={loading ? "Loading departments…" : "No departments found."} />}
       {activeTab === "doctors" && <MasterTable title="Consultant doctors" subtitle="OPD clinicians imported from the HIS doctor master" headers={["Legacy ID", "Name", "Qualification / role", "Status"]} rows={doctors.filter((item) => !search || `${item.name || item.firstName || ""} ${item.qualification || item.roleName || ""}`.toLowerCase().includes(search.toLowerCase())).map((item) => [item.legacyId || item.id, item.name || `${item.firstName || ""} ${item.lastName || ""}`.trim(), item.qualification || item.designation || item.roleName || item.roleSlug || "Consultant", item.isActive === false || item.status === "INACTIVE" ? "Inactive" : "Active"])} empty={loading ? "Loading consultants…" : "No consultants found."} />}
 
       {activeTab === "services" && <Card><CardContent className="p-0"><div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-slate-900">HIS OPD service catalog</h2><p className="text-xs text-slate-500">Showing imported legacy services with preserved HIS IDs.</p></div><div className="relative w-full sm:w-80"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search service or code…" className="pl-9" /></div></div><Table><TableHeader><TableRow><TableHead>Legacy ID</TableHead><TableHead>Code</TableHead><TableHead>Service</TableHead><TableHead>Service head</TableHead><TableHead>Base rate</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>{filteredServices.map((item) => <TableRow key={item.id}><TableCell className="font-mono text-xs text-teal-800">{item.legacyId || item.id}</TableCell><TableCell className="font-mono text-xs">{item.code || "—"}</TableCell><TableCell className="font-semibold">{item.name}</TableCell><TableCell className="text-xs text-slate-600">{item.legacyHeadId || "—"}</TableCell><TableCell className="font-semibold">₹{Number(item.baseCharge ?? item.basePrice ?? 0).toLocaleString("en-IN")}</TableCell><TableCell><Badge variant={item.isActive ? "success" : "outline"}>{item.isActive ? "Active" : "Inactive"}</Badge></TableCell></TableRow>)}{!filteredServices.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-sm text-slate-400">{loading ? "Loading services…" : "No services found."}</TableCell></TableRow>}</TableBody></Table></CardContent></Card>}

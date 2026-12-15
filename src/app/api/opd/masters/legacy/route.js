@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { opdServiceHeads, opdMasterCategories, opdMasterDiagnoses, opdLegacyDoctors, opdLegacyServices, opdLegacyTariffs, opdLegacyServiceRates, opdLegacyCategoryRates } from "@/db/schema";
+import { opdLegacyDepartments, opdServiceHeads, opdMasterCategories, opdMasterDiagnoses, opdLegacyDoctors, opdLegacyServices, opdLegacyTariffs, opdLegacyServiceRates, opdLegacyCategoryRates } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/audit/logger";
@@ -13,7 +13,8 @@ export async function GET() {
   const session = await getCurrentSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const [serviceHeads, categories, diagnoses, doctors, services, tariffs, serviceRates, categoryRates] = await Promise.all([
+    const [departments, serviceHeads, categories, diagnoses, doctors, services, tariffs, serviceRates, categoryRates] = await Promise.all([
+      db.select().from(opdLegacyDepartments).orderBy(asc(opdLegacyDepartments.name)),
       db.select().from(opdServiceHeads).orderBy(asc(opdServiceHeads.name)),
       db.select().from(opdMasterCategories).orderBy(asc(opdMasterCategories.name)),
       db.select().from(opdMasterDiagnoses).orderBy(asc(opdMasterDiagnoses.name)),
@@ -24,6 +25,7 @@ export async function GET() {
       db.select().from(opdLegacyCategoryRates),
     ]);
     return NextResponse.json({
+      departments: withoutSourceSystem(departments),
       serviceHeads: withoutSourceSystem(serviceHeads),
       categories: withoutSourceSystem(categories),
       diagnoses: withoutSourceSystem(diagnoses),
