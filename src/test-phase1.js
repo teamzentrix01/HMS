@@ -42,7 +42,6 @@ async function runPhase1Tests() {
     assert(tableNames.includes("roles"), "Table: roles exists");
     assert(tableNames.includes("audit_logs"), "Table: audit_logs exists");
     assert(tableNames.includes("notifications"), "Table: notifications exists");
-    assert(tableNames.includes("break_glass_access"), "Table: break_glass_access exists");
 
     // Test 2: Check Test Accounts Existence
     const requiredEmails = [
@@ -107,20 +106,7 @@ async function runPhase1Tests() {
       "RBAC: Cashier CANNOT view unrestricted clinical notes (Prohibited)"
     );
 
-    // Test 4: Break-Glass Access Override
-    const emergencyOverride = hasPermission({
-      user: doctorUser,
-      action: ACTIONS.VIEW,
-      resource: RESOURCES.CLINICAL_NOTES,
-      departmentId: 999, // Unassigned emergency patient department
-      isEmergencyBreakGlass: true,
-    });
-    assert(
-      emergencyOverride.allowed && emergencyOverride.isBreakGlass,
-      "RBAC: Break-Glass emergency override granted for attending doctor"
-    );
-
-    // Test 5: Audit Log Integrity
+    // Test 4: Audit Log Integrity
     const auditRes = await client.query("SELECT COUNT(*) FROM audit_logs");
     const auditCount = parseInt(auditRes.rows[0].count, 10);
     assert(auditCount > 0, `Audit Trail: ${auditCount} immutable events registered`);

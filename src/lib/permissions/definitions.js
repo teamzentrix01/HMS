@@ -22,7 +22,6 @@ export const ACTIONS = {
   DISPENSE: "DISPENSE",
   APPROVE: "APPROVE",
   ADMIN: "ADMIN",
-  BREAK_GLASS: "BREAK_GLASS",
 };
 
 export const RESOURCES = {
@@ -41,7 +40,6 @@ export const RESOURCES = {
   INVOICES: "invoices",
   PAYMENTS: "payments",
   AUDIT_LOGS: "audit_logs",
-  BREAK_GLASS: "break_glass",
 };
 
 // Base permission map per role
@@ -75,7 +73,6 @@ export const ROLE_PERMISSIONS = {
       { resource: RESOURCES.PRESCRIPTIONS, actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.SIGN] },
       { resource: RESOURCES.LAB_RESULTS, actions: [ACTIONS.VIEW] },
       { resource: RESOURCES.BEDS, actions: [ACTIONS.VIEW] },
-      { resource: RESOURCES.BREAK_GLASS, actions: [ACTIONS.CREATE] },
     ],
     prohibited: [
       { resource: RESOURCES.INVOICES, actions: [ACTIONS.EDIT, ACTIONS.APPROVE] },
@@ -91,7 +88,6 @@ export const ROLE_PERMISSIONS = {
       { resource: RESOURCES.ORDERS, actions: [ACTIONS.VIEW] },
       { resource: RESOURCES.PRESCRIPTIONS, actions: [ACTIONS.VIEW] }, // for eMAR
       { resource: RESOURCES.BEDS, actions: [ACTIONS.VIEW, ACTIONS.EDIT] }, // bed status & cleaning updates
-      { resource: RESOURCES.BREAK_GLASS, actions: [ACTIONS.CREATE] },
     ],
     prohibited: [
       { resource: RESOURCES.PRESCRIPTIONS, actions: [ACTIONS.CREATE, ACTIONS.SIGN] },

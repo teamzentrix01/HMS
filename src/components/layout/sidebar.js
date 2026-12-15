@@ -11,7 +11,6 @@ import {
   Activity,
   Layers,
   FileText,
-  ShieldAlert,
   Bell,
   Stethoscope,
   ClipboardList,
@@ -102,7 +101,6 @@ export function Sidebar({ user }) {
           items: [
             { label: "Staff & Credentials", href: "/staff", icon: Users },
             { label: "Security & Audit Logs", href: "/security/audit-logs", icon: FileText },
-            { label: "Break-Glass Protocol", href: "/security/break-glass", icon: ShieldAlert },
           ],
         },
         {
@@ -146,9 +144,8 @@ export function Sidebar({ user }) {
           ],
         },
         {
-          category: "Emergency & Safety",
+          category: "Alerts",
           items: [
-            { label: "Break-Glass Access", href: "/security/break-glass", icon: ShieldAlert },
             { label: "Clinical Alerts", href: "/notifications", icon: Bell },
           ],
         },
@@ -169,12 +166,6 @@ export function Sidebar({ user }) {
             { label: "Lab Requisitions", href: "/lab", icon: FlaskConical },
             { label: "Pharmacy Supply", href: "/pharmacy", icon: Pill },
             { label: "Notifications & Tasks", href: "/notifications", icon: Bell },
-          ],
-        },
-        {
-          category: "Emergency",
-          items: [
-            { label: "Break-Glass Override", href: "/security/break-glass", icon: ShieldAlert },
           ],
         },
       ];

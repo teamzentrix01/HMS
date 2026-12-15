@@ -1,16 +1,14 @@
-import { ROLES, ACTIONS, ROLE_PERMISSIONS } from "./definitions.js";
+import { ROLES, ROLE_PERMISSIONS } from "./definitions.js";
 
 /**
  * Enterprise RBAC evaluator:
- * Evaluates Role + Department + Action + Resource + Scope + Conditions (Break-Glass)
+ * Evaluates Role + Department + Action + Resource + Scope
  */
 export function hasPermission({
   user,
   action,
   resource,
   departmentId = null,
-  patientScope = null,
-  isEmergencyBreakGlass = false,
 }) {
   if (!user || !user.roleSlug) {
     return { allowed: false, reason: "Authentication required" };
@@ -33,18 +31,6 @@ export function hasPermission({
         rule.resource === resource && rule.actions.includes(action)
     );
     if (isProhibited) {
-      // Break-glass can only override clinical observation read if authorized
-      if (
-        isEmergencyBreakGlass &&
-        action === ACTIONS.VIEW &&
-        (user.roleSlug === ROLES.DOCTOR || user.roleSlug === ROLES.NURSE)
-      ) {
-        return {
-          allowed: true,
-          reason: "Emergency Break-Glass override active",
-          isBreakGlass: true,
-        };
-      }
       return {
         allowed: false,
         reason: `Explicitly prohibited by hospital clinical security governance for role: ${user.roleSlug}`,
@@ -62,13 +48,6 @@ export function hasPermission({
     // Check department scoping if user is restricted to their assigned department
     if (departmentId && user.departmentId && user.roleSlug !== ROLES.HOSPITAL_ADMIN) {
       if (user.departmentId !== departmentId) {
-        if (isEmergencyBreakGlass) {
-          return {
-            allowed: true,
-            reason: "Emergency Break-Glass override across department boundary active",
-            isBreakGlass: true,
-          };
-        }
         return {
           allowed: false,
           reason: `Action restricted to assigned department ID ${user.departmentId}`,
@@ -77,22 +56,7 @@ export function hasPermission({
     }
     return {
       allowed: true,
-      reason: isEmergencyBreakGlass
-        ? "Permission granted under Emergency Break-Glass protocol"
-        : "Permission granted",
-      isBreakGlass: !!isEmergencyBreakGlass,
-    };
-  }
-
-  // 4. Emergency Break-Glass override for clinicians outside normal allowed list
-  if (
-    isEmergencyBreakGlass &&
-    (user.roleSlug === ROLES.DOCTOR || user.roleSlug === ROLES.NURSE)
-  ) {
-    return {
-      allowed: true,
-      reason: "Emergency Break-Glass protocol authorized",
-      isBreakGlass: true,
+      reason: "Permission granted",
     };
   }
 

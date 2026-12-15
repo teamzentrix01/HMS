@@ -532,7 +532,7 @@ export default function PatientsDirectoryPage() {
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">2. Registration & Personal Details</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
               <Select label="Name Prefix" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
-                <option>Mr.</option><option>Mrs.</option><option>Ms.</option><option>Master</option><option>Baby</option>
+                <option>Mr.</option><option>Mrs.</option><option>Ms.</option><option>Dr.</option>
               </Select>
               <Input label="Father / Husband Name" value={form.fatherHusbandName} onChange={(e) => setForm({ ...form, fatherHusbandName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.fatherHusbandName} />
               <Input label="Mother Name" value={form.motherName} onChange={(e) => setForm({ ...form, motherName: cleanName(e.target.value) })} pattern="[A-Za-z][A-Za-z .'-]*" error={formErrors.motherName} />

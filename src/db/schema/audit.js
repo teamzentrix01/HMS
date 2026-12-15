@@ -5,7 +5,7 @@ export const auditLogs = pgTable("audit_logs", {
   userId: integer("user_id"),
   userEmail: text("user_email").notNull(),
   userRole: text("user_role").notNull(),
-  action: text("action").notNull(), // CREATE, UPDATE, DELETE, SIGN, VERIFY, DISPENSE, BREAK_GLASS, LOGIN, LOGOUT
+  action: text("action").notNull(), // CREATE, UPDATE, DELETE, SIGN, VERIFY, DISPENSE, LOGIN, LOGOUT
   module: text("module").notNull(), // AUTH, ADMIN, CLINICAL, LAB, PHARMACY, BILLING, SECURITY
   resource: text("resource").notNull(), // e.g. "HospitalSetting", "Patient", "ConsultationNote", "Bed"
   resourceId: text("resource_id"),

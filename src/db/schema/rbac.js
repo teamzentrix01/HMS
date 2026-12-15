@@ -93,19 +93,3 @@ export const sessions = pgTable("sessions", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const breakGlassAccess = pgTable("break_glass_access", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull(),
-  patientId: integer("patient_id"),
-  encounterId: integer("encounter_id"),
-  reason: text("reason").notNull(), // Emergency resuscitation, Immediate surgery, Unresponsive patient, etc.
-  justification: text("justification").notNull(),
-  accessDurationMinutes: integer("access_duration_minutes").default(60).notNull(),
-  status: text("status").default("ACTIVE").notNull(), // ACTIVE, EXPIRED, REVOKED
-  approvedBy: text("approved_by"),
-  grantedAt: timestamp("granted_at").defaultNow().notNull(),
-  expiresAt: timestamp("expires_at").notNull(),
-  revokedAt: timestamp("revoked_at"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
-

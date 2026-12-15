@@ -251,7 +251,6 @@ export async function seedDatabase() {
       { key: "EMERGENCY_CODE_BLUE", value: "+91 120 4567999", cat: "CLINICAL", desc: "Emergency crash cart and resuscitation direct extension" },
       { key: "OPD_SLOT_MINUTES", value: "15", cat: "CLINICAL", desc: "Default OPD doctor consultation time slot in minutes" },
       { key: "AUTO_CHARGE_ELIGIBILITY", value: "ENABLED", cat: "BILLING", desc: "Automatically enqueue billing item upon service completion" },
-      { key: "BREAK_GLASS_TIMEOUT_HOURS", value: "2", cat: "SECURITY", desc: "Maximum validity period for emergency break-glass privilege elevation" },
       { key: "MFA_FOR_ADMINS", value: "ENABLED", cat: "SECURITY", desc: "Require multi-factor authentication for administrative personnel" },
       { key: "SYSTEM_CURRENCY", value: "INR", cat: "GENERAL", desc: "Hospital base accounting currency symbol (₹ / INR)" },
     ];
@@ -330,7 +329,6 @@ export async function seedDatabase() {
       { module: "billing", action: "APPROVE", res: "discount", desc: "Approve invoice discount or refund" },
       // Security & Audit
       { module: "security", action: "VIEW", res: "audit_logs", desc: "View immutable audit logs" },
-      { module: "security", action: "CREATE", res: "break_glass", desc: "Initiate emergency break-glass access" },
       { module: "security", action: "VIEW", res: "staff", desc: "View staff credentials and roles" },
       { module: "security", action: "EDIT", res: "staff", desc: "Manage staff accounts and credentials" },
     ];
@@ -739,31 +737,12 @@ export async function seedDatabase() {
       VALUES
         (${userMap[demoEmails.admin]}, '${demoEmails.admin}', 'hospital_admin', 'CREATE', 'ADMIN', 'HospitalSetting', 'HOSPITAL_NAME', NULL, '{"key": "HOSPITAL_NAME", "value": "Jigyasa Super Speciality Hospital"}', 'Hospital enterprise initialization', '127.0.0.1'),
         (${userMap[demoEmails.admin]}, '${demoEmails.admin}', 'hospital_admin', 'CREATE', 'ADMIN', 'Department', 'EMERG', NULL, '{"name": "Emergency & Trauma Care", "code": "EMERG"}', 'Level-1 Emergency department setup', '127.0.0.1'),
-        (${doctorUserId}, '${demoEmails.doctor}', 'doctor', 'SIGN', 'CLINICAL', 'ConsultationNote', '1', '{"is_signed": false}', '{"is_signed": true, "signed_at": "2026-10-29T12:00:00Z"}', 'Cardiology outpatient consultation completion', '127.0.0.1'),
-        (${userMap[demoEmails.admin]}, '${demoEmails.admin}', 'hospital_admin', 'CREATE', 'SECURITY', 'SecurityPolicy', 'BREAK_GLASS', NULL, '{"timeout_hours": 2, "audit_mandatory": true}', 'Enforcing break-glass emergency governance', '127.0.0.1')
+        (${doctorUserId}, '${demoEmails.doctor}', 'doctor', 'SIGN', 'CLINICAL', 'ConsultationNote', '1', '{"is_signed": false}', '{"is_signed": true, "signed_at": "2026-10-29T12:00:00Z"}', 'Cardiology outpatient consultation completion', '127.0.0.1')
       ON CONFLICT DO NOTHING;
     `);
 
-    // 19. Sample Break-Glass Access Record
-    if (patientMap["JGY-2026-01004"]) {
-      await client.query(`
-        INSERT INTO break_glass_access (user_id, patient_id, reason, justification, access_duration_minutes, status, approved_by, expires_at)
-        VALUES (
-          ${doctorUserId},
-          ${patientMap["JGY-2026-01004"]},
-          'Immediate pediatric acute bronchospasm resuscitation',
-          'Attending doctor requested urgent access to unassigned pediatric emergency file for acute status asthmaticus stabilization.',
-          60,
-          'ACTIVE',
-          'Medical Superintendent On-Duty',
-          CURRENT_TIMESTAMP + INTERVAL '1 hour'
-        )
-        ON CONFLICT DO NOTHING;
-      `);
-    }
-
     // ==========================================
-    // 20. PHASE 3 SEED DATA: DIAGNOSTICS, PHARMACY & INVENTORY
+    // PHASE 3 SEED DATA: DIAGNOSTICS, PHARMACY & INVENTORY
     // ==========================================
 
     // Additional Numbering Rules for Phase 3

@@ -49,7 +49,6 @@ export default function AuditLogsPage() {
     DELETE: "danger",
     SIGN: "success",
     VERIFY: "purple",
-    BREAK_GLASS: "danger",
     LOGIN: "default",
     LOGOUT: "default",
   };
@@ -102,7 +101,6 @@ export default function AuditLogsPage() {
                 <option value="CREATE">CREATE</option>
                 <option value="UPDATE">UPDATE</option>
                 <option value="SIGN">SIGN</option>
-                <option value="BREAK_GLASS">BREAK_GLASS</option>
                 <option value="LOGIN">LOGIN</option>
               </select>
 
