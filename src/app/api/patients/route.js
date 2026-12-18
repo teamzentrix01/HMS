@@ -38,42 +38,58 @@ export async function GET(request) {
     })()
       : undefined;
 
-    const [patientList, totalResult] = await Promise.all([
-      db.select().from(patients).where(whereClause).orderBy(sql`${patients.createdAt} DESC`, patients.id).limit(limit).offset(offset),
+    // The directory is the MPI, so local HMS patients and imported HIS patients
+    // must be visible together. Previously HIS rows were returned only when the
+    // local table was empty, which made one restored patient hide the complete
+    // HIS patient registry.
+    const sourceQuery = query.trim() || null;
+    const sourceLimit = Math.min(1000, offset + limit);
+    const [localRows, localCount, sourceCount, sourceRows] = await Promise.all([
+      db
+        .select()
+        .from(patients)
+        .where(whereClause)
+        .orderBy(sql`${patients.createdAt} DESC`, patients.id)
+        .limit(sourceLimit),
       db.select({ total: count() }).from(patients).where(whereClause),
+      pool.query(
+        `SELECT COUNT(*)::int AS total FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%')`,
+        [sourceQuery],
+      ),
+      pool.query(
+        `SELECT id, source_key, payload, report_date FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%') ORDER BY report_date DESC NULLS LAST, id DESC LIMIT $2`,
+        [sourceQuery, sourceLimit],
+      ),
     ]);
-    const totalRecords = Number(totalResult[0]?.total || 0);
+
+    const localPatients = localRows.map((patient) => ({
+      ...patient,
+      sourceSystem: "HMS",
+      isImported: false,
+    }));
+    const localUhids = new Set(
+      localPatients.map((patient) => String(patient.uhid || "").toLowerCase()),
+    );
+    const importedPatients = sourceRows.rows
+      .map((row) => normalizeHisPatient(row))
+      .filter(
+        (patient) =>
+          !localUhids.has(String(patient.uhid || "").toLowerCase()),
+      );
+    const mergedPatients = [...localPatients, ...importedPatients]
+      .sort((a, b) => {
+        const left = new Date(a.createdAt || a.reportDate || 0).getTime();
+        const right = new Date(b.createdAt || b.reportDate || 0).getTime();
+        return right - left;
+      })
+      .slice(offset, offset + limit);
+    const totalRecords =
+      Number(localCount[0]?.total || 0) +
+      Number(sourceCount.rows[0]?.total || 0) -
+      (localPatients.length - new Set(localPatients.map((p) => p.uhid)).size);
     const totalPages = Math.ceil(totalRecords / limit);
-
-    if (totalRecords === 0) {
-      const sourceQuery = query.trim() || null;
-      const [sourceCount, sourceRows] = await Promise.all([
-        pool.query(
-          `SELECT COUNT(*)::int AS total FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%')`,
-          [sourceQuery],
-        ),
-        pool.query(
-          `SELECT id, source_key, payload FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%') ORDER BY report_date DESC NULLS LAST, id DESC LIMIT $2 OFFSET $3`,
-          [sourceQuery, limit, offset],
-        ),
-      ]);
-      const hisTotal = Number(sourceCount.rows[0]?.total || 0);
-      const hisTotalPages = Math.ceil(hisTotal / limit);
-      return NextResponse.json({
-        patients: sourceRows.rows.map((row) => normalizeHisPatient(row)),
-        pagination: {
-          page,
-          limit,
-          totalRecords: hisTotal,
-          totalPages: hisTotalPages,
-          hasNextPage: page < hisTotalPages,
-          hasPreviousPage: page > 1,
-        },
-      });
-    }
-
     return NextResponse.json({
-      patients: patientList,
+      patients: mergedPatients,
       pagination: {
         page,
         limit,
@@ -112,6 +128,9 @@ function normalizeHisPatient(row) {
     emergencyContactName: sourceValue(payload, ["emergency", "guardian", "efname"]),
     status: sourceValue(payload, ["status", "flag"]) === "A" ? "Active" : "Imported",
     sourceId: sourceValue(payload, ["ptmast_kid", "pt_kid"]) || row.source_key,
+    sourceSystem: "HIS",
+    isImported: true,
+    reportDate: row.report_date,
   };
 }
 
