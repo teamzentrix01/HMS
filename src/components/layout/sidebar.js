@@ -101,8 +101,14 @@ export function Sidebar({ user }) {
                   href: "/ipd?view=masters",
                   children: [
                     { label: "IPD master overview", href: "/ipd?view=masters" },
-                    { label: "Locations & wards", href: "/admin/wards-beds" },
-                    { label: "Beds & bed types", href: "/admin/wards-beds" },
+                    {
+                      label: "Locations & wards",
+                      href: "/admin/wards-beds?master=locations",
+                    },
+                    {
+                      label: "Beds & bed types",
+                      href: "/admin/wards-beds?master=beds",
+                    },
                     {
                       label: "IPD tariffs",
                       href: "/ipd?view=masters&master=tariffs",
@@ -114,6 +120,10 @@ export function Sidebar({ user }) {
                     {
                       label: "IPD services & auto-posting",
                       href: "/ipd?view=masters&master=services",
+                    },
+                    {
+                      label: "IPD billing desk",
+                      href: "/ipd?view=billing",
                     },
                   ],
                 },

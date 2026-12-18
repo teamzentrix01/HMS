@@ -43,9 +43,18 @@ export default function IpdManagementPage() {
   const [pageSize, setPageSize] = useState(10);
   const [detailTarget, setDetailTarget] = useState(null);
   const [billingBills, setBillingBills] = useState([]);
-  const [billingForm, setBillingForm] = useState({ description: "", quantity: "1", unitPrice: "0" });
-  const [receiptForm, setReceiptForm] = useState({ amount: "", paymentMode: "CASH", reference: "" });
+  const [billingForm, setBillingForm] = useState({
+    description: "",
+    quantity: "1",
+    unitPrice: "0",
+  });
+  const [receiptForm, setReceiptForm] = useState({
+    amount: "",
+    paymentMode: "CASH",
+    reference: "",
+  });
   const [billingSaving, setBillingSaving] = useState(false);
+  const [restoringHis, setRestoringHis] = useState(false);
   const [nursingForm, setNursingForm] = useState({
     shift: "DAY",
     nursingSummary: "",
@@ -175,10 +184,17 @@ export default function IpdManagementPage() {
   const billingRequest = async (payload) => {
     setBillingSaving(true);
     try {
-      const response = await fetch("/api/ipd/admissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const response = await fetch("/api/ipd/admissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Billing operation failed");
-      const refreshed = await fetch(`/api/ipd/admissions?billingAdmissionId=${detailTarget.id}`).then((item) => item.json());
+      if (!response.ok)
+        throw new Error(data.error || "Billing operation failed");
+      const refreshed = await fetch(
+        `/api/ipd/admissions?billingAdmissionId=${detailTarget.id}`,
+      ).then((item) => item.json());
       setBillingBills(refreshed.bills || []);
       return data;
     } finally {
@@ -188,8 +204,14 @@ export default function IpdManagementPage() {
 
   const createBillingBill = async () => {
     try {
-      await billingRequest({ billingAction: "create-bill", admissionId: detailTarget.id, patientId: detailTarget.patientId });
-    } catch (error) { window.alert(error.message); }
+      await billingRequest({
+        billingAction: "create-bill",
+        admissionId: detailTarget.id,
+        patientId: detailTarget.patientId,
+      });
+    } catch (error) {
+      window.alert(error.message);
+    }
   };
 
   const addBillingItem = async (event) => {
@@ -197,9 +219,15 @@ export default function IpdManagementPage() {
     const bill = billingBills[0];
     if (!bill) return;
     try {
-      await billingRequest({ billingAction: "add-item", billId: bill.id, ...billingForm });
+      await billingRequest({
+        billingAction: "add-item",
+        billId: bill.id,
+        ...billingForm,
+      });
       setBillingForm({ description: "", quantity: "1", unitPrice: "0" });
-    } catch (error) { window.alert(error.message); }
+    } catch (error) {
+      window.alert(error.message);
+    }
   };
 
   const collectReceipt = async (event) => {
@@ -207,9 +235,40 @@ export default function IpdManagementPage() {
     const bill = billingBills[0];
     if (!bill) return;
     try {
-      await billingRequest({ billingAction: "receipt", billId: bill.id, ...receiptForm });
+      await billingRequest({
+        billingAction: "receipt",
+        billId: bill.id,
+        ...receiptForm,
+      });
       setReceiptForm({ amount: "", paymentMode: "CASH", reference: "" });
-    } catch (error) { window.alert(error.message); }
+    } catch (error) {
+      window.alert(error.message);
+    }
+  };
+
+  const restoreHisAdmission = async () => {
+    if (!detailTarget?.id) return;
+    setRestoringHis(true);
+    try {
+      const response = await fetch("/api/ipd/admissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "materialize-his",
+          hisAdmissionId: detailTarget.id,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error || "HIS admission could not be restored");
+      await fetchData();
+      setDetailTarget(data.admission);
+      window.alert("HIS record is now available in the editable HMS workflow.");
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      setRestoringHis(false);
+    }
   };
 
   useEffect(() => {
@@ -700,7 +759,11 @@ export default function IpdManagementPage() {
     }
   };
 
-  const listTab = view === "discharge" ? "discharged" : activeTab;
+  // The discharge desk is the work queue for patients who are still admitted.
+  // Discharged history remains available through the admissions history tab;
+  // filtering this desk to already-discharged rows made the desk appear empty
+  // and prevented users from preparing the final bill/discharge workflow.
+  const listTab = view === "discharge" ? "admitted" : activeTab;
   const filteredAdmissions = admissions.filter((adm) => {
     const q = searchTerm.toLowerCase();
     const matchesSearch =
@@ -837,7 +900,90 @@ export default function IpdManagementPage() {
   const selectedReportRows = reportRows.length ? reportRows : mappedReportRows;
 
   const operationalView =
-    view === "masters" && selectedMaster === "tariffs" ? (
+    view === "billing" ? (
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                IPD Billing Desk
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Select a local admission to create bills, add charges and
+                collect receipts.
+              </p>
+            </div>
+            <div className="rounded-xl bg-white px-4 py-3 text-right shadow-sm">
+              <p className="text-xs text-slate-500">Active admissions</p>
+              <p className="text-2xl font-black text-slate-900">
+                {admissions.filter((item) => item.status === "ADMITTED").length}
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <input
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search patient, UHID, admission or bed"
+            className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {filteredAdmissions
+            .filter((item) => item.status === "ADMITTED")
+            .map((adm) => (
+              <button
+                type="button"
+                key={adm.id}
+                onClick={() => setDetailTarget(adm)}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400 hover:bg-amber-50/30"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {adm.patientName || "Unnamed patient"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {adm.patientUhid || "UHID unavailable"} ·{" "}
+                      {adm.admissionNumber || "Admission"}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                    {adm.status}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <p className="text-slate-500">Ward</p>
+                    <p className="font-semibold">{adm.wardName || "-"}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Bed</p>
+                    <p className="font-semibold">{adm.bedNumber || "-"}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Consultant</p>
+                    <p className="font-semibold truncate">
+                      {adm.primaryConsultantName || "-"}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs font-semibold text-amber-700">
+                  Open billing desk →
+                </p>
+              </button>
+            ))}
+        </div>
+        {!filteredAdmissions.filter((item) => item.status === "ADMITTED")
+          .length && (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+            No local active admissions found. HIS historical admissions are
+            read-only for billing.
+          </div>
+        )}
+      </div>
+    ) : view === "masters" && selectedMaster === "tariffs" ? (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-5">
           <h2 className="text-base font-bold text-slate-900">
@@ -1920,7 +2066,9 @@ export default function IpdManagementPage() {
                         ? "IPD Transfer Desk"
                         : view === "reports"
                           ? "IPD Reports"
-                          : "Inpatient Department & Ward Management (IPD)"}
+                          : view === "billing"
+                            ? "IPD Billing Desk"
+                            : "Inpatient Department & Ward Management (IPD)"}
               </h1>
               <p className="text-xs text-slate-500">
                 Admission Desk • Live Bed Census • Inpatient Rounds • eMAR •
@@ -2401,35 +2549,192 @@ export default function IpdManagementPage() {
             <div className="mx-5 mb-5 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">IPD billing desk</h4>
-                  <p className="text-xs text-slate-500 mt-1">HMS tariff calculation, bill lines and receipts</p>
+                  <h4 className="text-sm font-bold text-slate-900">
+                    IPD billing desk
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1">
+                    HMS tariff calculation, bill lines and receipts
+                  </p>
                 </div>
-                {!String(detailTarget.id).startsWith("his-") && !billingBills.length && (
-                  <Button type="button" disabled={billingSaving} onClick={createBillingBill} className="bg-amber-600 hover:bg-amber-700 text-white text-xs">Create bill</Button>
-                )}
+                {!String(detailTarget.id).startsWith("his-") &&
+                  !billingBills.length && (
+                    <Button
+                      type="button"
+                      disabled={billingSaving}
+                      onClick={createBillingBill}
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
+                    >
+                      Create bill
+                    </Button>
+                  )}
               </div>
               {String(detailTarget.id).startsWith("his-") ? (
-                <p className="mt-3 text-xs text-slate-500">HIS historical billing is read-only. HMS billing can be created only for local admissions.</p>
+                <div className="mt-3 flex flex-col gap-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-slate-600">
+                    This HIS record is preserved as source history. Restore it
+                    into HMS to enable billing, transfer, nursing, eMAR and
+                    discharge actions.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={restoringHis}
+                    onClick={restoreHisAdmission}
+                    className="shrink-0 bg-indigo-700 hover:bg-indigo-800 text-white text-xs"
+                  >
+                    {restoringHis ? "Restoring..." : "Restore into HMS"}
+                  </Button>
+                </div>
               ) : billingBills.length ? (
                 <div className="mt-4 space-y-3">
                   {billingBills.slice(0, 1).map((bill) => (
                     <div key={bill.id}>
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                        <div><span className="text-slate-500">Bill</span><p className="font-semibold">{bill.billNumber}</p></div>
-                        <div><span className="text-slate-500">Total</span><p className="font-semibold">₹{bill.total}</p></div>
-                        <div><span className="text-slate-500">Paid</span><p className="font-semibold text-emerald-700">₹{bill.paid}</p></div>
-                        <div><span className="text-slate-500">Due</span><p className="font-semibold text-red-700">₹{bill.due}</p></div>
-                        <div><span className="text-slate-500">Status</span><p className="font-semibold">{bill.status}</p></div>
+                        <div>
+                          <span className="text-slate-500">Bill</span>
+                          <p className="font-semibold">{bill.billNumber}</p>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Total</span>
+                          <p className="font-semibold">₹{bill.total}</p>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Paid</span>
+                          <p className="font-semibold text-emerald-700">
+                            ₹{bill.paid}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Due</span>
+                          <p className="font-semibold text-red-700">
+                            ₹{bill.due}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Status</span>
+                          <p className="font-semibold">{bill.status}</p>
+                        </div>
                       </div>
-                      <div className="mt-3 space-y-1">{(bill.items || []).map((item) => <div key={item.id} className="flex justify-between text-xs text-slate-600"><span>{item.description} × {item.quantity}</span><span>₹{item.amount}</span></div>)}</div>
-                      {bill.status !== "PAID" && <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <form onSubmit={addBillingItem} className="flex gap-2 flex-wrap"><input required placeholder="Charge description" value={billingForm.description} onChange={(event) => setBillingForm({ ...billingForm, description: event.target.value })} className="min-w-36 flex-1 rounded-lg border border-slate-300 px-2 py-2 text-xs" /><input required type="number" min="0" step="0.01" placeholder="Qty" value={billingForm.quantity} onChange={(event) => setBillingForm({ ...billingForm, quantity: event.target.value })} className="w-16 rounded-lg border border-slate-300 px-2 py-2 text-xs" /><input required type="number" min="0" step="0.01" placeholder="Rate" value={billingForm.unitPrice} onChange={(event) => setBillingForm({ ...billingForm, unitPrice: event.target.value })} className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-xs" /><Button type="submit" disabled={billingSaving} className="bg-teal-700 hover:bg-teal-800 text-white text-xs">Add charge</Button></form>
-                        <form onSubmit={collectReceipt} className="flex gap-2 flex-wrap"><input required type="number" min="0.01" step="0.01" placeholder="Receipt amount" value={receiptForm.amount} onChange={(event) => setReceiptForm({ ...receiptForm, amount: event.target.value })} className="w-28 rounded-lg border border-slate-300 px-2 py-2 text-xs" /><select value={receiptForm.paymentMode} onChange={(event) => setReceiptForm({ ...receiptForm, paymentMode: event.target.value })} className="rounded-lg border border-slate-300 px-2 py-2 text-xs"><option>CASH</option><option>CARD</option><option>UPI</option><option>INSURANCE</option></select><Button type="submit" disabled={billingSaving} className="bg-indigo-700 hover:bg-indigo-800 text-white text-xs">Collect receipt</Button></form>
-                      </div>}
+                      <div className="mt-3 space-y-1">
+                        {(bill.items || []).map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex justify-between text-xs text-slate-600"
+                          >
+                            <span>
+                              {item.description} × {item.quantity}
+                            </span>
+                            <span>₹{item.amount}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {bill.status !== "PAID" && (
+                        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <form
+                            onSubmit={addBillingItem}
+                            className="flex gap-2 flex-wrap"
+                          >
+                            <input
+                              required
+                              placeholder="Charge description"
+                              value={billingForm.description}
+                              onChange={(event) =>
+                                setBillingForm({
+                                  ...billingForm,
+                                  description: event.target.value,
+                                })
+                              }
+                              className="min-w-36 flex-1 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                            />
+                            <input
+                              required
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Qty"
+                              value={billingForm.quantity}
+                              onChange={(event) =>
+                                setBillingForm({
+                                  ...billingForm,
+                                  quantity: event.target.value,
+                                })
+                              }
+                              className="w-16 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                            />
+                            <input
+                              required
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Rate"
+                              value={billingForm.unitPrice}
+                              onChange={(event) =>
+                                setBillingForm({
+                                  ...billingForm,
+                                  unitPrice: event.target.value,
+                                })
+                              }
+                              className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                            />
+                            <Button
+                              type="submit"
+                              disabled={billingSaving}
+                              className="bg-teal-700 hover:bg-teal-800 text-white text-xs"
+                            >
+                              Add charge
+                            </Button>
+                          </form>
+                          <form
+                            onSubmit={collectReceipt}
+                            className="flex gap-2 flex-wrap"
+                          >
+                            <input
+                              required
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              placeholder="Receipt amount"
+                              value={receiptForm.amount}
+                              onChange={(event) =>
+                                setReceiptForm({
+                                  ...receiptForm,
+                                  amount: event.target.value,
+                                })
+                              }
+                              className="w-28 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                            />
+                            <select
+                              value={receiptForm.paymentMode}
+                              onChange={(event) =>
+                                setReceiptForm({
+                                  ...receiptForm,
+                                  paymentMode: event.target.value,
+                                })
+                              }
+                              className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                            >
+                              <option>CASH</option>
+                              <option>CARD</option>
+                              <option>UPI</option>
+                              <option>INSURANCE</option>
+                            </select>
+                            <Button
+                              type="submit"
+                              disabled={billingSaving}
+                              className="bg-indigo-700 hover:bg-indigo-800 text-white text-xs"
+                            >
+                              Collect receipt
+                            </Button>
+                          </form>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
-              ) : <p className="mt-3 text-xs text-slate-500">No HMS bill created for this admission.</p>}
+              ) : (
+                <p className="mt-3 text-xs text-slate-500">
+                  No HMS bill created for this admission.
+                </p>
+              )}
             </div>
           </div>
         </div>

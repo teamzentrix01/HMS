@@ -2,28 +2,29 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
 const SESSION_COOKIE_NAME = "jigyasa_hms_session";
-const configuredSecret = process.env.SESSION_SECRET;
 
-if (process.env.NODE_ENV === "production" && !configuredSecret) {
-  throw new Error("SESSION_SECRET must be configured in production.");
+function getSecretKey() {
+  const configuredSecret = process.env.SESSION_SECRET;
+  if (process.env.NODE_ENV === "production" && !configuredSecret) {
+    throw new Error("SESSION_SECRET must be configured in production.");
+  }
+  return new TextEncoder().encode(
+    configuredSecret ||
+      "jigyasa-super-speciality-hospital-jwt-secret-2026-secure-session-key-32-chars-min",
+  );
 }
-
-const SECRET_KEY = new TextEncoder().encode(
-  configuredSecret ||
-    "jigyasa-super-speciality-hospital-jwt-secret-2026-secure-session-key-32-chars-min"
-);
 
 export async function createSessionToken(payload) {
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("24h")
-    .sign(SECRET_KEY);
+    .sign(getSecretKey());
 }
 
 export async function verifySessionToken(token) {
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY);
+    const { payload } = await jwtVerify(token, getSecretKey());
     return payload;
   } catch (err) {
     return null;

@@ -37,8 +37,25 @@ export async function GET(request) {
     const report = searchParams.get("report");
     const billingAdmissionId = searchParams.get("billingAdmissionId");
     if (billingAdmissionId) {
-      const bills = await db.select().from(ipdBills).where(eq(ipdBills.admissionId, Number(billingAdmissionId))).orderBy(desc(ipdBills.createdAt));
-      const rows = await Promise.all(bills.map(async (bill) => ({ ...bill, items: await db.select().from(ipdBillItems).where(eq(ipdBillItems.billId, bill.id)), receipts: await db.select().from(ipdReceipts).where(eq(ipdReceipts.billId, bill.id)).orderBy(desc(ipdReceipts.receivedAt)) })));
+      const bills = await db
+        .select()
+        .from(ipdBills)
+        .where(eq(ipdBills.admissionId, Number(billingAdmissionId)))
+        .orderBy(desc(ipdBills.createdAt));
+      const rows = await Promise.all(
+        bills.map(async (bill) => ({
+          ...bill,
+          items: await db
+            .select()
+            .from(ipdBillItems)
+            .where(eq(ipdBillItems.billId, bill.id)),
+          receipts: await db
+            .select()
+            .from(ipdReceipts)
+            .where(eq(ipdReceipts.billId, bill.id))
+            .orderBy(desc(ipdReceipts.receivedAt)),
+        })),
+      );
       return NextResponse.json({ success: true, bills: rows });
     }
     if (report) {
@@ -365,34 +382,351 @@ export async function POST(request) {
         { status: 403 },
       );
     }
+    if (body.action === "materialize-his") {
+      const hisId = String(body.hisAdmissionId || "").replace(/^his-ipd-/, "");
+      if (!hisId)
+        return NextResponse.json(
+          { error: "HIS admission ID is required." },
+          { status: 400 },
+        );
+      const value = (row, names) =>
+        Object.entries(row || {}).find(
+          ([key, item]) =>
+            item != null &&
+            item !== "" &&
+            names.some((name) => key.toLowerCase().includes(name)),
+        )?.[1] ?? null;
+      const sourceRows = await pool.query(
+        "SELECT payload FROM his_ipd_report_rows WHERE source_table = 'h_addh' AND (source_key = $1 OR payload::text ILIKE $2) LIMIT 1",
+        [hisId, `%${hisId}%`],
+      );
+      const sourcePayload = sourceRows.rows[0]?.payload;
+      if (!sourcePayload)
+        return NextResponse.json(
+          { error: "HIS admission source row was not found." },
+          { status: 404 },
+        );
+      const legacyPatientId = value(sourcePayload, ["addh_ptmastid"]);
+      const patientRows = await pool.query(
+        "SELECT payload FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND payload::text ILIKE $1 LIMIT 1",
+        [`%${legacyPatientId}%`],
+      );
+      const patientPayload = patientRows.rows[0]?.payload || {};
+      const patientName = String(
+        value(patientPayload, ["ptmast_ename", "ptmast_name"]) ||
+          "Imported patient",
+      )
+        .trim()
+        .split(/\s+/);
+      const firstName = patientName.shift() || "Imported";
+      const lastName = patientName.join(" ") || "Patient";
+      const sourceUhid = String(
+        value(patientPayload, ["ptmast_regno", "ptmast_uhid"]) ||
+          `HIS-${legacyPatientId || hisId}`,
+      ).trim();
+      const sourcePhone = String(
+        value(patientPayload, ["ptmast_mobno", "ptmast_mobile"]) ||
+          "0000000000",
+      ).trim();
+      const genderValue = String(
+        value(patientPayload, ["ptmast_sex", "gender"]) || "OTHER",
+      ).toUpperCase();
+      const gender = ["MALE", "M", "FEMALE", "F", "OTHER"].includes(genderValue)
+        ? genderValue === "M"
+          ? "MALE"
+          : genderValue === "F"
+            ? "FEMALE"
+            : genderValue
+        : "OTHER";
+      const dobValue = value(patientPayload, ["ptmast_dob", "dateofbirth"]);
+      const dateOfBirth =
+        dobValue && /^\d{4}-\d{2}-\d{2}/.test(String(dobValue))
+          ? String(dobValue).slice(0, 10)
+          : "1900-01-01";
+      const [existingPatient] = await db
+        .select()
+        .from(patients)
+        .where(eq(patients.uhid, sourceUhid))
+        .limit(1);
+      const patient =
+        existingPatient ||
+        (
+          await db
+            .insert(patients)
+            .values({
+              uhid: sourceUhid,
+              firstName,
+              lastName,
+              dateOfBirth,
+              gender,
+              phone: sourcePhone,
+              address: String(
+                value(patientPayload, ["ptmast_add1", "ptmast_address"]) ||
+                  "Imported from HIS",
+              ),
+              city: String(
+                value(patientPayload, ["ptmast_city", "city"]) || "",
+              ),
+              emergencyContactName:
+                String(
+                  value(patientPayload, ["ptmast_ecn", "emergency"]) || "",
+                ) || null,
+              status: "ACTIVE",
+            })
+            .returning()
+        )[0];
+      const [department] = await db.select().from(departments).limit(1);
+      if (!department)
+        return NextResponse.json(
+          {
+            error:
+              "Create at least one HMS department before restoring HIS admissions.",
+          },
+          { status: 400 },
+        );
+      const [localWard] = await db
+        .select()
+        .from(wards)
+        .where(
+          eq(
+            wards.code,
+            `HIS-${value(sourcePayload, ["addh_wardid"]) || "WARD"}`,
+          ),
+        )
+        .limit(1);
+      const ward =
+        localWard ||
+        (
+          await db
+            .insert(wards)
+            .values({
+              name: "HIS Imported Ward",
+              code: `HIS-${value(sourcePayload, ["addh_wardid"]) || hisId}`,
+              type: "GENERAL",
+              floor: "Imported",
+              totalBeds: 1,
+            })
+            .returning()
+        )[0];
+      const bedNumber = String(
+        value(sourcePayload, ["addh_bedid", "addh_bedno"]) || `HIS-${hisId}`,
+      );
+      const [localBed] = await db
+        .select()
+        .from(beds)
+        .where(and(eq(beds.wardId, ward.id), eq(beds.bedNumber, bedNumber)))
+        .limit(1);
+      const bed =
+        localBed ||
+        (
+          await db
+            .insert(beds)
+            .values({
+              wardId: ward.id,
+              bedNumber,
+              type: "STANDARD",
+              status: "AVAILABLE",
+              dailyCharge: "0",
+            })
+            .returning()
+        )[0];
+      const [existingAdmission] = await db
+        .select()
+        .from(ipdAdmissions)
+        .where(eq(ipdAdmissions.admissionNumber, `HIS-${hisId}`))
+        .limit(1);
+      if (existingAdmission)
+        return NextResponse.json({
+          success: true,
+          admission: existingAdmission,
+          alreadyMaterialized: true,
+        });
+      const [encounter] = await db
+        .insert(encounters)
+        .values({
+          encounterNumber: `ENC-HIS-${hisId}`,
+          patientId: patient.id,
+          encounterType: "IPD",
+          departmentId: department.id,
+          doctorId: session.id,
+          status: "ADMITTED",
+          chiefComplaint: "Imported HIS admission",
+        })
+        .returning();
+      const [admission] = await db
+        .insert(ipdAdmissions)
+        .values({
+          admissionNumber: `HIS-${hisId}`,
+          patientId: patient.id,
+          sourceEncounterId: null,
+          encounterId: encounter.id,
+          admissionSource: "HIS_MATERIALIZED",
+          admittingDoctorId: session.id,
+          primaryConsultantId: session.id,
+          departmentId: department.id,
+          wardId: ward.id,
+          bedId: bed.id,
+          provisionalDiagnosis: "Imported HIS admission",
+          admissionDate: value(sourcePayload, ["addh_addt", "addh_idate"])
+            ? new Date(value(sourcePayload, ["addh_addt", "addh_idate"]))
+            : new Date(),
+          status: "ADMITTED",
+        })
+        .returning();
+      await db
+        .update(beds)
+        .set({
+          status: "OCCUPIED",
+          currentPatientId: patient.id,
+          currentEncounterId: encounter.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(beds.id, bed.id));
+      return NextResponse.json(
+        {
+          success: true,
+          admission,
+          patient,
+          message: "HIS admission restored into editable HMS workflow.",
+        },
+        { status: 201 },
+      );
+    }
     if (body.billingAction) {
-      if (!["super_admin", "hospital_admin", "cashier", "receptionist"].includes(session.roleSlug)) return NextResponse.json({ error: "Billing permission required." }, { status: 403 });
+      if (
+        !["super_admin", "hospital_admin", "cashier", "receptionist"].includes(
+          session.roleSlug,
+        )
+      )
+        return NextResponse.json(
+          { error: "Billing permission required." },
+          { status: 403 },
+        );
       const money = (value) => Math.round(Number(value || 0) * 100) / 100;
       if (body.billingAction === "create-bill") {
-        const [bill] = await db.insert(ipdBills).values({ billNumber: `IPD-${Date.now()}`, admissionId: Number(body.admissionId), patientId: Number(body.patientId), createdById: session.id }).returning();
+        const [bill] = await db
+          .insert(ipdBills)
+          .values({
+            billNumber: `IPD-${Date.now()}`,
+            admissionId: Number(body.admissionId),
+            patientId: Number(body.patientId),
+            createdById: session.id,
+          })
+          .returning();
         return NextResponse.json({ success: true, bill }, { status: 201 });
       }
       if (body.billingAction === "add-item") {
-        if (!body.billId || !body.description || Number(body.quantity) <= 0 || Number(body.unitPrice) < 0) return NextResponse.json({ error: "Bill, description, quantity and valid price are required." }, { status: 400 });
-        const [bill] = await db.select().from(ipdBills).where(eq(ipdBills.id, Number(body.billId)));
-        if (!bill || bill.status === "PAID") return NextResponse.json({ error: "Bill is not editable." }, { status: 400 });
-        const quantity = money(body.quantity); const unitPrice = money(body.unitPrice); const amount = money(quantity * unitPrice);
-        const [item] = await db.insert(ipdBillItems).values({ billId: Number(body.billId), serviceId: body.serviceId ? Number(body.serviceId) : null, description: body.description.trim(), quantity: String(quantity), unitPrice: String(unitPrice), amount: String(amount), source: body.source || "MANUAL" }).returning();
-        const items = await db.select().from(ipdBillItems).where(eq(ipdBillItems.billId, Number(body.billId)));
-        const subtotal = money(items.reduce((sum, row) => sum + Number(row.amount), 0)); const total = money(Math.max(0, subtotal - Number(bill.discount || 0) + Number(bill.tax || 0))); const due = money(total - Number(bill.paid || 0));
-        await db.update(ipdBills).set({ subtotal: String(subtotal), total: String(total), due: String(Math.max(0, due)), updatedAt: new Date() }).where(eq(ipdBills.id, Number(body.billId)));
+        if (
+          !body.billId ||
+          !body.description ||
+          Number(body.quantity) <= 0 ||
+          Number(body.unitPrice) < 0
+        )
+          return NextResponse.json(
+            {
+              error:
+                "Bill, description, quantity and valid price are required.",
+            },
+            { status: 400 },
+          );
+        const [bill] = await db
+          .select()
+          .from(ipdBills)
+          .where(eq(ipdBills.id, Number(body.billId)));
+        if (!bill || bill.status === "PAID")
+          return NextResponse.json(
+            { error: "Bill is not editable." },
+            { status: 400 },
+          );
+        const quantity = money(body.quantity);
+        const unitPrice = money(body.unitPrice);
+        const amount = money(quantity * unitPrice);
+        const [item] = await db
+          .insert(ipdBillItems)
+          .values({
+            billId: Number(body.billId),
+            serviceId: body.serviceId ? Number(body.serviceId) : null,
+            description: body.description.trim(),
+            quantity: String(quantity),
+            unitPrice: String(unitPrice),
+            amount: String(amount),
+            source: body.source || "MANUAL",
+          })
+          .returning();
+        const items = await db
+          .select()
+          .from(ipdBillItems)
+          .where(eq(ipdBillItems.billId, Number(body.billId)));
+        const subtotal = money(
+          items.reduce((sum, row) => sum + Number(row.amount), 0),
+        );
+        const total = money(
+          Math.max(
+            0,
+            subtotal - Number(bill.discount || 0) + Number(bill.tax || 0),
+          ),
+        );
+        const due = money(total - Number(bill.paid || 0));
+        await db
+          .update(ipdBills)
+          .set({
+            subtotal: String(subtotal),
+            total: String(total),
+            due: String(Math.max(0, due)),
+            updatedAt: new Date(),
+          })
+          .where(eq(ipdBills.id, Number(body.billId)));
         return NextResponse.json({ success: true, item, subtotal, total, due });
       }
       if (body.billingAction === "receipt") {
-        const amount = money(body.amount); if (!body.billId || amount <= 0 || !body.paymentMode) return NextResponse.json({ error: "Bill, positive amount and payment mode are required." }, { status: 400 });
-        const [bill] = await db.select().from(ipdBills).where(eq(ipdBills.id, Number(body.billId)));
-        if (!bill || amount > Number(bill.due)) return NextResponse.json({ error: "Receipt cannot exceed outstanding due." }, { status: 400 });
-        const [receipt] = await db.insert(ipdReceipts).values({ receiptNumber: `RCPT-${Date.now()}`, billId: Number(body.billId), amount: String(amount), paymentMode: body.paymentMode, reference: body.reference || null, receivedById: session.id }).returning();
-        const paid = money(Number(bill.paid) + amount); const due = money(Number(bill.total) - paid);
-        await db.update(ipdBills).set({ paid: String(paid), due: String(Math.max(0, due)), status: due <= 0 ? "PAID" : "OPEN", updatedAt: new Date() }).where(eq(ipdBills.id, Number(body.billId)));
-        return NextResponse.json({ success: true, receipt, paid, due: Math.max(0, due) });
+        const amount = money(body.amount);
+        if (!body.billId || amount <= 0 || !body.paymentMode)
+          return NextResponse.json(
+            { error: "Bill, positive amount and payment mode are required." },
+            { status: 400 },
+          );
+        const [bill] = await db
+          .select()
+          .from(ipdBills)
+          .where(eq(ipdBills.id, Number(body.billId)));
+        if (!bill || amount > Number(bill.due))
+          return NextResponse.json(
+            { error: "Receipt cannot exceed outstanding due." },
+            { status: 400 },
+          );
+        const [receipt] = await db
+          .insert(ipdReceipts)
+          .values({
+            receiptNumber: `RCPT-${Date.now()}`,
+            billId: Number(body.billId),
+            amount: String(amount),
+            paymentMode: body.paymentMode,
+            reference: body.reference || null,
+            receivedById: session.id,
+          })
+          .returning();
+        const paid = money(Number(bill.paid) + amount);
+        const due = money(Number(bill.total) - paid);
+        await db
+          .update(ipdBills)
+          .set({
+            paid: String(paid),
+            due: String(Math.max(0, due)),
+            status: due <= 0 ? "PAID" : "OPEN",
+            updatedAt: new Date(),
+          })
+          .where(eq(ipdBills.id, Number(body.billId)));
+        return NextResponse.json({
+          success: true,
+          receipt,
+          paid,
+          due: Math.max(0, due),
+        });
       }
-      return NextResponse.json({ error: "Unsupported billing action." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Unsupported billing action." },
+        { status: 400 },
+      );
     }
     if (body.master === "packages") {
       if (body.action === "delete") {

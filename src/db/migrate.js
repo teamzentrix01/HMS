@@ -1,6 +1,17 @@
 import pg from "pg";
 const { Pool } = pg;
 
+// Keep direct `node src/db/migrate.js` runs aligned with the app database.
+// The npm script already passes --env-file=.env, but loading it here prevents
+// a direct run from silently falling back to localhost.
+if (typeof process.loadEnvFile === "function" && !process.env.DATABASE_URL) {
+  try {
+    process.loadEnvFile(".env");
+  } catch {
+    // The fallback connection string below remains available for local setups.
+  }
+}
+
 const rawConnectionString =
   process.env.DATABASE_URL ||
   "postgresql://postgres:%40Vivek123@localhost:5432/jigyasa_hms";
