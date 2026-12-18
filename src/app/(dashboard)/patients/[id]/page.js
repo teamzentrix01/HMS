@@ -68,6 +68,13 @@ export default function PatientLongitudinalProfilePage({ params }) {
     event.preventDefault();
     setEditError("");
     setIsSaving(true);
+    if (data?.sourceReadOnly) {
+      setEditError(
+        "This patient is an imported HIS record. Its historical data is read-only; register a new HMS patient record to create editable data.",
+      );
+      setIsSaving(false);
+      return;
+    }
     try {
       const res = await fetch(`/api/patients/${patientId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(editForm) });
       const result = await res.json();
@@ -174,6 +181,9 @@ export default function PatientLongitudinalProfilePage({ params }) {
       </div>
 
       <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Patient Details" description={`Update demographics for ${patient.uhid}. Clinical history and UHID remain unchanged.`}>
+        {data.sourceReadOnly ? (
+          <LegacyPatientDetails patient={patient} onClose={() => setIsEditOpen(false)} />
+        ) : (
         <form onSubmit={savePatient} className="space-y-4">
           {editError && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{editError}</div>}
           <div className="grid grid-cols-2 gap-3"><Input label="First Name" required value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value.replace(/[^A-Za-z .'-]/g, "") })} /><Input label="Last Name" required value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value.replace(/[^A-Za-z .'-]/g, "") })} /></div>
@@ -183,10 +193,12 @@ export default function PatientLongitudinalProfilePage({ params }) {
           <div className="grid grid-cols-2 gap-3"><Input label="Emergency Contact" value={editForm.emergencyContactName} onChange={(e) => setEditForm({ ...editForm, emergencyContactName: e.target.value })} /><Input label="Emergency Phone" maxLength={10} value={editForm.emergencyContactPhone} onChange={(e) => setEditForm({ ...editForm, emergencyContactPhone: e.target.value.replace(/\D/g, "").slice(0, 10) })} /></div>
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setIsEditOpen(false)}>Cancel</Button><Button type="submit" size="sm" isLoading={isSaving}>Save changes</Button></div>
         </form>
+        )}
       </Modal>
 
       {/* Tab 1: Clinical Overview */}
       {activeTab === "overview" && (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card className="md:col-span-2 space-y-4">
             <CardHeader>
@@ -264,6 +276,8 @@ export default function PatientLongitudinalProfilePage({ params }) {
             </Card>
           </div>
         </div>
+        {data.sourceReadOnly && <LegacyPatientOverview patient={patient} />}
+        </>
       )}
 
       {/* Tab 2: Encounters Timeline */}
@@ -515,5 +529,114 @@ export default function PatientLongitudinalProfilePage({ params }) {
       )}
     </div>
   );
+}
+
+function LegacyPatientDetails({ patient, onClose }) {
+  const fields = Object.entries(patient.legacyDetails || {}).filter(
+    ([, value]) => value !== null && value !== "",
+  );
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        This is an imported HIS historical record. Details are view-only; the original UHID and history are preserved.
+      </div>
+      <div className="grid max-h-[55vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+        {fields.map(([key, value]) => (
+          <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              {legacyPatientLabel(key)}
+            </p>
+            <p className="mt-1 break-words text-sm font-semibold text-slate-800">
+              {formatLegacyPatientValue(key, value)}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-end border-t border-slate-100 pt-3">
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function LegacyPatientOverview({ patient }) {
+  const fields = Object.entries(patient.legacyDetails || {}).filter(
+    ([, value]) => value !== null && value !== "",
+  );
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>Complete Imported Patient Details</CardTitle>
+        <p className="text-xs text-slate-500">
+          All available patient fields preserved from the source registration record.
+        </p>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {fields.map(([key, value]) => (
+            <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {legacyPatientLabel(key)}
+              </p>
+              <p className="mt-1 break-words text-sm font-semibold text-slate-800">
+                {formatLegacyPatientValue(key, value)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function legacyPatientLabel(key) {
+  const normalized = key.toLowerCase().replace(/^ptmast_?/, "");
+  const labels = {
+    kid: "Patient record ID",
+    ename: "Patient name",
+    sex: "Gender",
+    dob: "Date of birth",
+    idate: "Registration date",
+    udate: "Last updated",
+    date: "Registration date",
+    blgrp: "Blood group",
+    add1: "Address",
+    add2: "Address line 2",
+    cityid: "City ID",
+    stateid: "State ID",
+    mobile: "Mobile number",
+    mobno: "Mobile number",
+    regno: "UHID / registration number",
+    pctid: "Patient category ID",
+    iusrid: "Registered by user ID",
+    deptid: "Department ID",
+    efname: "Father / guardian name",
+    ptitlid: "Patient title ID",
+    refbydocid: "Referring doctor ID",
+    reftodocid: "Referred-to doctor ID",
+    machineid: "Source terminal",
+    status: "Record status",
+  };
+  return labels[normalized] || normalized.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatLegacyPatientValue(key, value) {
+  const normalized = key.toLowerCase();
+  if (normalized.endsWith("_sex") || normalized === "sex") {
+    return { M: "Male", F: "Female", O: "Other" }[String(value)] || String(value);
+  }
+  if (normalized.endsWith("_status") || normalized === "status") {
+    return { A: "Active", D: "Inactive", I: "Inactive" }[String(value)] || String(value);
+  }
+  if (normalized.includes("cityid")) return "City ID " + value + " (city master name unavailable)";
+  if (normalized.includes("date") || normalized.includes("dob") || normalized.includes("time")) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+  }
+  return String(value);
 }
 

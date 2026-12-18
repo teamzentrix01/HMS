@@ -15,6 +15,20 @@ export async function GET(request) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (
+      ![
+        "super_admin",
+        "hospital_admin",
+        "doctor",
+        "resident_doctor",
+        "nurse",
+      ].includes(session.roleSlug)
+    ) {
+      return NextResponse.json(
+        { error: "Clinical note access denied for this role." },
+        { status: 403 },
+      );
+    }
 
     const { searchParams } = new URL(request.url);
     const admissionId = searchParams.get("admissionId");
@@ -45,9 +59,13 @@ export async function GET(request) {
       .innerJoin(users, eq(nursingCareNotes.recordedById, users.id))
       .where(
         and(
-          admissionId ? eq(nursingCareNotes.admissionId, parseInt(admissionId)) : undefined,
-          patientId ? eq(nursingCareNotes.patientId, parseInt(patientId)) : undefined
-        )
+          admissionId
+            ? eq(nursingCareNotes.admissionId, parseInt(admissionId))
+            : undefined,
+          patientId
+            ? eq(nursingCareNotes.patientId, parseInt(patientId))
+            : undefined,
+        ),
       )
       .orderBy(desc(nursingCareNotes.createdAt));
 
@@ -56,7 +74,7 @@ export async function GET(request) {
     console.error("Failed to fetch nursing care notes:", error);
     return NextResponse.json(
       { error: "Internal server error", details: error.message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -66,6 +84,20 @@ export async function POST(request) {
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (
+      ![
+        "super_admin",
+        "hospital_admin",
+        "doctor",
+        "resident_doctor",
+        "nurse",
+      ].includes(session.roleSlug)
+    ) {
+      return NextResponse.json(
+        { error: "Clinical note access denied for this role." },
+        { status: 403 },
+      );
     }
 
     const body = await request.json();
@@ -87,14 +119,19 @@ export async function POST(request) {
 
     if (!admissionId || !encounterId || !patientId || !nursingSummary) {
       return NextResponse.json(
-        { error: "admissionId, encounterId, patientId, and nursingSummary are required" },
-        { status: 400 }
+        {
+          error:
+            "admissionId, encounterId, patientId, and nursingSummary are required",
+        },
+        { status: 400 },
       );
     }
 
     // Compute fluid balance: (Oral + IV) - (Urine + Drain)
-    const totalIntake = (parseInt(intakeOralMl) || 0) + (parseInt(intakeIvMl) || 0);
-    const totalOutput = (parseInt(outputUrineMl) || 0) + (parseInt(outputDrainMl) || 0);
+    const totalIntake =
+      (parseInt(intakeOralMl) || 0) + (parseInt(intakeIvMl) || 0);
+    const totalOutput =
+      (parseInt(outputUrineMl) || 0) + (parseInt(outputDrainMl) || 0);
     const fluidBalanceMl = totalIntake - totalOutput;
 
     const [note] = await db
@@ -123,8 +160,7 @@ export async function POST(request) {
     console.error("Failed to save nursing care note:", error);
     return NextResponse.json(
       { error: "Internal server error", details: error.message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
-

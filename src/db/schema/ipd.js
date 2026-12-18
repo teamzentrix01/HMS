@@ -1,6 +1,6 @@
 import { pgTable, text, serial, integer, timestamp, numeric, boolean, jsonb, date } from "drizzle-orm/pg-core";
 import { patients, encounters, prescriptionItems } from "./clinical.js";
-import { departments, wards, beds } from "./hospital.js";
+import { departments, wards, beds, services } from "./hospital.js";
 import { users } from "./rbac.js";
 
 // ==========================================
@@ -121,5 +121,80 @@ export const dischargeSummaries = pgTable("discharge_summaries", {
   isSigned: boolean("is_signed").default(false).notNull(),
   signedAt: timestamp("signed_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const ipdPackages = pgTable("ipd_packages", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description"),
+  packageType: text("package_type").default("IPD").notNull(),
+  basePrice: numeric("base_price", { precision: 12, scale: 2 }).default("0").notNull(),
+  durationDays: integer("duration_days").default(1).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  sourceSystem: text("source_system").default("HMS").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const ipdPackageServices = pgTable("ipd_package_services", {
+  id: serial("id").primaryKey(),
+  packageId: integer("package_id").references(() => ipdPackages.id).notNull(),
+  serviceId: integer("service_id").references(() => services.id).notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).default("1").notNull(),
+  postingMode: text("posting_mode").default("ON_ADMISSION").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+});
+
+export const ipdServicePostingRules = pgTable("ipd_service_posting_rules", {
+  id: serial("id").primaryKey(),
+  serviceId: integer("service_id").references(() => services.id).notNull(),
+  eventType: text("event_type").notNull(),
+  wardId: integer("ward_id").references(() => wards.id),
+  packageId: integer("package_id").references(() => ipdPackages.id),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).default("1").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  sourceSystem: text("source_system").default("HMS").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const ipdBills = pgTable("ipd_bills", {
+  id: serial("id").primaryKey(),
+  billNumber: text("bill_number").notNull().unique(),
+  admissionId: integer("admission_id").references(() => ipdAdmissions.id).notNull(),
+  patientId: integer("patient_id").references(() => patients.id).notNull(),
+  status: text("status").default("OPEN").notNull(),
+  subtotal: numeric("subtotal", { precision: 12, scale: 2 }).default("0").notNull(),
+  discount: numeric("discount", { precision: 12, scale: 2 }).default("0").notNull(),
+  tax: numeric("tax", { precision: 12, scale: 2 }).default("0").notNull(),
+  total: numeric("total", { precision: 12, scale: 2 }).default("0").notNull(),
+  paid: numeric("paid", { precision: 12, scale: 2 }).default("0").notNull(),
+  due: numeric("due", { precision: 12, scale: 2 }).default("0").notNull(),
+  createdById: integer("created_by_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const ipdBillItems = pgTable("ipd_bill_items", {
+  id: serial("id").primaryKey(),
+  billId: integer("bill_id").references(() => ipdBills.id, { onDelete: "cascade" }).notNull(),
+  serviceId: integer("service_id").references(() => services.id),
+  description: text("description").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).default("1").notNull(),
+  unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).default("0").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  source: text("source").default("MANUAL").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const ipdReceipts = pgTable("ipd_receipts", {
+  id: serial("id").primaryKey(),
+  receiptNumber: text("receipt_number").notNull().unique(),
+  billId: integer("bill_id").references(() => ipdBills.id).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  paymentMode: text("payment_mode").notNull(),
+  reference: text("reference"),
+  receivedById: integer("received_by_id").references(() => users.id).notNull(),
+  receivedAt: timestamp("received_at").defaultNow().notNull(),
 });
 

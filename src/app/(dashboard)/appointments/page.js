@@ -30,7 +30,8 @@ export default function AppointmentsQueuePage() {
   const [doctors, setDoctors] = useState([]);
   const [patients, setPatients] = useState([]);
   const [opdMasters, setOpdMasters] = useState({ categories: [], visitTypes: [], paymentModes: [] });
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [selectedDoctor, setSelectedDoctor] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,7 +68,8 @@ export default function AppointmentsQueuePage() {
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
-      if (selectedDate) params.append("date", selectedDate);
+      if (startDate) params.append("startDate", startDate);
+      if (endDate) params.append("endDate", endDate);
       if (selectedStatus !== "ALL") params.append("status", selectedStatus);
 
       const res = await fetch(`/api/appointments?${params.toString()}`);
@@ -96,10 +98,20 @@ export default function AppointmentsQueuePage() {
       const ruleData = await ruleRes.json();
 
       setDepartments(deptData.departments || []);
-      const docList = (staffData.staff || []).filter(
+      const localDocList = (staffData.staff || []).filter(
         (s) => s.roleSlug === "doctor" || s.roleSlug === "resident_doctor"
       );
-      setDoctors(docList);
+      const legacyDocList = (masterData.doctors || []).map((doctor) => ({
+        id: doctor.legacyId ?? doctor.legacy_id ?? doctor.id,
+        firstName: doctor.name || "Unnamed doctor",
+        lastName: "",
+        specialization: "HIS doctor master",
+        isLegacy: true,
+      }));
+      const allDoctors = [...localDocList, ...legacyDocList].filter(
+        (doctor, index, list) => list.findIndex((item) => String(item.id) === String(doctor.id)) === index,
+      );
+      setDoctors(allDoctors);
       setPatients(patData.patients || []);
       setOpdMasters({
         categories: (masterData.categories || []).map((item) => item.name),
@@ -111,7 +123,7 @@ export default function AppointmentsQueuePage() {
         setForm((prev) => ({
           ...prev,
           departmentId: String(deptData.departments[0].id),
-          doctorId: String(docList[0]?.id || ""),
+          doctorId: String(localDocList[0]?.id || ""),
           patientId: String(patData.patients?.[0]?.id || ""),
         }));
       }
@@ -126,7 +138,7 @@ export default function AppointmentsQueuePage() {
 
   useEffect(() => {
     fetchAppointments();
-  }, [selectedDate, selectedStatus]);
+  }, [startDate, endDate, selectedStatus]);
 
   const handleBookAppointment = async (e) => {
     e.preventDefault();
@@ -197,7 +209,7 @@ export default function AppointmentsQueuePage() {
     return true;
   });
   const visibleAppointments = filteredAppointments.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => setPage(1), [searchQuery, selectedDoctor, selectedStatus, selectedDate]);
+  useEffect(() => setPage(1), [searchQuery, selectedDoctor, selectedStatus, startDate, endDate]);
 
   return (
     <div className="space-y-6">
@@ -257,17 +269,30 @@ export default function AppointmentsQueuePage() {
               </select>
             </div>
 
-            {/* 3. Schedule Date */}
+            {/* 3. Appointment date range */}
             <div className="flex items-center gap-1.5">
               <input
                 type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="flex-1 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold font-mono text-slate-900"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                aria-label="Appointments from date"
+                className="min-w-0 flex-1 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold font-mono text-slate-900"
+              />
+              <span className="text-[11px] text-slate-400">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                aria-label="Appointments to date"
+                className="min-w-0 flex-1 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold font-mono text-slate-900"
               />
               <button
                 type="button"
-                onClick={() => setSelectedDate(new Date().toISOString().split("T")[0])}
+                onClick={() => {
+                  const today = new Date().toISOString().split("T")[0];
+                  setStartDate(today);
+                  setEndDate(today);
+                }}
                 className="px-2.5 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-teal-700 font-bold cursor-pointer"
               >
                 Today
@@ -292,13 +317,15 @@ export default function AppointmentsQueuePage() {
 
           <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
             <span>Showing <strong>{filteredAppointments.length}</strong> of <strong>{appointmentsList.length}</strong> appointments</span>
-            {(searchQuery || selectedDoctor !== "ALL" || selectedStatus !== "ALL") && (
+            {(searchQuery || selectedDoctor !== "ALL" || selectedStatus !== "ALL" || startDate || endDate) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
                   setSelectedDoctor("ALL");
                   setSelectedStatus("ALL");
+                  setStartDate("");
+                  setEndDate("");
                 }}
                 className="text-xs text-teal-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
               >
@@ -329,7 +356,7 @@ export default function AppointmentsQueuePage() {
               {filteredAppointments.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="py-8 text-center text-xs text-slate-400">
-                    No OPD appointments match the selected filters or date ({selectedDate}).
+                    No OPD appointments match the selected filters or date range.
                   </TableCell>
                 </TableRow>
               ) : (
@@ -350,22 +377,26 @@ export default function AppointmentsQueuePage() {
                         {appt.appointmentTime}
                       </TableCell>
                       <TableCell>
-                        <Link
-                          href={`/patients/${appt.patientId}`}
-                          className="font-bold text-slate-900 text-sm hover:underline block"
-                        >
-                          {appt.patientName}
-                        </Link>
+                        {appt.patientId ? (
+                          <Link
+                            href={`/patients/${appt.patientId}`}
+                            className="font-bold text-slate-900 text-sm hover:underline block"
+                          >
+                            {appt.patientName}
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-slate-900 text-sm block">{appt.patientName}</span>
+                        )}
                         <div className="text-[11px] font-mono text-teal-800">
                           {appt.patientUhid} • {appt.patientPhone}
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="text-xs font-semibold text-slate-800">
-                          {appt.departmentName}
+                          {appt.departmentName || "OPD service not linked"}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          Dr. {appt.doctorName}
+                          {appt.doctorName ? `Dr. ${appt.doctorName}` : "Doctor not linked"}
                         </div>
                       </TableCell>
                       <TableCell>

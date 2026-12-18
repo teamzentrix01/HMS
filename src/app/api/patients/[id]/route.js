@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import {
   patients,
   patientAllergies,
@@ -35,7 +35,26 @@ export async function GET(request, { params }) {
       .limit(1);
 
     if (patientRes.length === 0) {
-      return NextResponse.json({ error: "Patient not found" }, { status: 404 });
+      const sourceResult = await pool.query(
+        "SELECT id, source_key, payload FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND id = $1 LIMIT 1",
+        [patientId],
+      );
+      if (!sourceResult.rows.length) {
+        return NextResponse.json({ error: "Patient not found" }, { status: 404 });
+      }
+      const source = sourceResult.rows[0];
+      const sourcePatient = normalizeHisPatient(source);
+      return NextResponse.json({
+        patient: sourcePatient,
+        allergies: [],
+        conditions: [],
+        encounters: [],
+        vitals: [],
+        notes: [],
+        orders: [],
+        prescriptions: [],
+        sourceReadOnly: true,
+      });
     }
 
     const patient = patientRes[0];
@@ -122,6 +141,34 @@ export async function GET(request, { params }) {
     console.error("GET patient by ID error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+function sourceValue(payload, parts) {
+  const item = Object.entries(payload || {}).find(([key, value]) => {
+    const normalized = key.toLowerCase();
+    return value != null && value !== "" && parts.some((part) => normalized.includes(part));
+  });
+  return item?.[1] ?? null;
+}
+
+function normalizeHisPatient(row) {
+  const payload = row.payload || {};
+  const fullName = sourceValue(payload, ["ptname", "patientname", "ename"]) || "Patient";
+  const names = String(fullName).trim().split(/\s+/);
+  return {
+    id: row.id,
+    legacyId: sourceValue(payload, ["ptmast_kid", "pt_kid"]) || row.source_key,
+    uhid: sourceValue(payload, ["uhid", "regno", "patno", "ptno"]) || row.source_key,
+    firstName: names.shift() || "Patient",
+    lastName: names.join(" "),
+    gender: sourceValue(payload, ["gender", "sex"]),
+    phone: sourceValue(payload, ["mobile", "mobno", "phone"]),
+    address: sourceValue(payload, ["address", "add1"]),
+    city: sourceValue(payload, ["city"]),
+    emergencyContactName: sourceValue(payload, ["emergency", "guardian", "efname"]),
+    legacyDetails: payload,
+    legacySource: true,
+  };
 }
 
 export async function PATCH(request, { params }) {

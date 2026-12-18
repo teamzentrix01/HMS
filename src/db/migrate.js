@@ -652,6 +652,32 @@ export async function runMigrations() {
 
     // 30b. OPD legacy master mappings. These preserve source IDs during controlled HIS import.
     await client.query(`
+      CREATE TABLE IF NOT EXISTS his_opd_report_rows (
+        id BIGSERIAL PRIMARY KEY,
+        source_table TEXT NOT NULL,
+        source_key TEXT NOT NULL,
+        report_group TEXT NOT NULL,
+        report_date TIMESTAMP,
+        payload JSONB NOT NULL,
+        imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        UNIQUE (source_table, source_key)
+      );
+      CREATE INDEX IF NOT EXISTS his_opd_report_rows_group_date_idx ON his_opd_report_rows (report_group, report_date);
+      CREATE INDEX IF NOT EXISTS his_opd_report_rows_source_idx ON his_opd_report_rows (source_table);
+
+      CREATE TABLE IF NOT EXISTS his_ipd_report_rows (
+        id BIGSERIAL PRIMARY KEY,
+        source_table TEXT NOT NULL,
+        source_key TEXT NOT NULL,
+        report_group TEXT NOT NULL,
+        report_date TIMESTAMP,
+        payload JSONB NOT NULL,
+        imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        UNIQUE (source_table, source_key)
+      );
+      CREATE INDEX IF NOT EXISTS his_ipd_report_rows_group_date_idx ON his_ipd_report_rows (report_group, report_date);
+      CREATE INDEX IF NOT EXISTS his_ipd_report_rows_source_idx ON his_ipd_report_rows (source_table);
+
       CREATE TABLE IF NOT EXISTS opd_legacy_departments (
         id SERIAL PRIMARY KEY,
         legacy_id INTEGER NOT NULL UNIQUE,
@@ -703,6 +729,7 @@ export async function runMigrations() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
+      ALTER TABLE opd_legacy_doctors ADD COLUMN IF NOT EXISTS visit_flag TEXT;
       CREATE TABLE IF NOT EXISTS opd_legacy_services (
         id SERIAL PRIMARY KEY,
         legacy_id INTEGER NOT NULL UNIQUE,
@@ -1210,6 +1237,84 @@ export async function runMigrations() {
         is_signed BOOLEAN DEFAULT FALSE NOT NULL,
         signed_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+    `);
+
+    // 54. IPD Packages, service links and auto-posting rules
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ipd_packages (
+        id SERIAL PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        description TEXT,
+        package_type TEXT DEFAULT 'IPD' NOT NULL,
+        base_price NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        duration_days INTEGER DEFAULT 1 NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HMS' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS ipd_package_services (
+        id SERIAL PRIMARY KEY,
+        package_id INTEGER NOT NULL REFERENCES ipd_packages(id) ON DELETE CASCADE,
+        service_id INTEGER NOT NULL REFERENCES services(id),
+        quantity NUMERIC(12,2) DEFAULT 1 NOT NULL,
+        posting_mode TEXT DEFAULT 'ON_ADMISSION' NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        UNIQUE(package_id, service_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS ipd_service_posting_rules (
+        id SERIAL PRIMARY KEY,
+        service_id INTEGER NOT NULL REFERENCES services(id),
+        event_type TEXT NOT NULL,
+        ward_id INTEGER REFERENCES wards(id),
+        package_id INTEGER REFERENCES ipd_packages(id),
+        quantity NUMERIC(12,2) DEFAULT 1 NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        source_system TEXT DEFAULT 'HMS' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        UNIQUE(service_id, event_type, ward_id, package_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS ipd_bills (
+        id SERIAL PRIMARY KEY,
+        bill_number TEXT NOT NULL UNIQUE,
+        admission_id INTEGER NOT NULL REFERENCES ipd_admissions(id),
+        patient_id INTEGER NOT NULL REFERENCES patients(id),
+        status TEXT DEFAULT 'OPEN' NOT NULL,
+        subtotal NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        discount NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        tax NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        total NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        paid NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        due NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        created_by_id INTEGER NOT NULL REFERENCES users(id),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS ipd_bill_items (
+        id SERIAL PRIMARY KEY,
+        bill_id INTEGER NOT NULL REFERENCES ipd_bills(id) ON DELETE CASCADE,
+        service_id INTEGER REFERENCES services(id),
+        description TEXT NOT NULL,
+        quantity NUMERIC(12,2) DEFAULT 1 NOT NULL,
+        unit_price NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        amount NUMERIC(12,2) DEFAULT 0 NOT NULL,
+        source TEXT DEFAULT 'MANUAL' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS ipd_receipts (
+        id SERIAL PRIMARY KEY,
+        receipt_number TEXT NOT NULL UNIQUE,
+        bill_id INTEGER NOT NULL REFERENCES ipd_bills(id),
+        amount NUMERIC(12,2) NOT NULL,
+        payment_mode TEXT NOT NULL,
+        reference TEXT,
+        received_by_id INTEGER NOT NULL REFERENCES users(id),
+        received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
     `);
 

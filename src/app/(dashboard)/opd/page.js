@@ -30,13 +30,35 @@ export default function DoctorOpdQueuePage() {
   const fetchQueue = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/appointments?date=" + new Date().toISOString().split("T")[0]);
+      const [res, hisRes] = await Promise.all([
+        fetch("/api/appointments?date=" + new Date().toISOString().split("T")[0]),
+        fetch("/api/opd/activities?report=his&group=clinical"),
+      ]);
       const data = await res.json();
+      const hisData = await hisRes.json();
       // Filter for active queue items
       const active = (data.appointments || []).filter(
         (a) => a.status === "WAITING" || a.status === "IN_CONSULTATION" || a.status === "SCHEDULED"
       );
-      setEncountersList(active);
+      const hisQueue = (hisData.rows || []).map((row) => {
+        const payload = row.payload || {};
+        const value = (parts) => Object.entries(payload).find(([key, item]) => item != null && item !== "" && parts.some((part) => key.toLowerCase().includes(part)))?.[1];
+        return {
+          id: `his-${row.id}`,
+          source: "HIS_SQLSERVER",
+          status: "WAITING",
+          tokenNumber: value(["opdno", "token"]),
+          opdNumber: value(["ptopd_kid", "opdid"]) || row.source_key,
+          patientName: row.resolved?.patientName || "Historical patient",
+          patientUhid: value(["uhid", "regno", "ptmastid"]) || row.resolved?.patientId || "-",
+          patientGender: value(["sex", "gender"]) || "-",
+          appointmentTime: row.report_date ? new Date(row.report_date).toLocaleString("en-IN") : "-",
+          departmentName: row.resolved?.departmentName || "Department not mapped",
+          doctorName: row.resolved?.doctorName || "Doctor not mapped",
+          chiefComplaint: value(["complaint", "diagnosis", "reason"]) || "-",
+        };
+      });
+      setEncountersList([...active, ...hisQueue]);
     } catch (err) {
       console.error(err);
     } finally {

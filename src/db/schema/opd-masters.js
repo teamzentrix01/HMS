@@ -1,4 +1,11 @@
-import { pgTable, serial, integer, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  serial,
+  integer,
+  text,
+  boolean,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 export const opdServiceHeads = pgTable("opd_service_heads", {
   id: serial("id").primaryKey(),
@@ -50,6 +57,7 @@ export const opdLegacyDoctors = pgTable("opd_legacy_doctors", {
   legacyDepartmentId: integer("legacy_department_id"),
   qualification: text("qualification"),
   designation: text("designation"),
+  visitFlag: text("visit_flag"),
   isActive: boolean("is_active").default(true).notNull(),
   sourceSystem: text("source_system").default("HIS_SQLSERVER").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -111,4 +119,3 @@ export const opdLegacyCategoryRates = pgTable("opd_legacy_category_rates", {
   serviceDiscountPercent: text("service_discount_percent"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
-

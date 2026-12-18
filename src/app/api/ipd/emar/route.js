@@ -17,6 +17,20 @@ export async function GET(request) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (
+      ![
+        "super_admin",
+        "hospital_admin",
+        "doctor",
+        "resident_doctor",
+        "nurse",
+      ].includes(session.roleSlug)
+    ) {
+      return NextResponse.json(
+        { error: "eMAR access denied for this role." },
+        { status: 403 },
+      );
+    }
 
     const { searchParams } = new URL(request.url);
     const admissionId = searchParams.get("admissionId");
@@ -46,9 +60,13 @@ export async function GET(request) {
       .leftJoin(users, eq(emarRecords.administeredById, users.id))
       .where(
         and(
-          admissionId ? eq(emarRecords.admissionId, parseInt(admissionId)) : undefined,
-          patientId ? eq(emarRecords.patientId, parseInt(patientId)) : undefined
-        )
+          admissionId
+            ? eq(emarRecords.admissionId, parseInt(admissionId))
+            : undefined,
+          patientId
+            ? eq(emarRecords.patientId, parseInt(patientId))
+            : undefined,
+        ),
       )
       .orderBy(desc(emarRecords.scheduledTime));
 
@@ -58,7 +76,7 @@ export async function GET(request) {
     console.error("Failed to fetch eMAR records:", error);
     return NextResponse.json(
       { error: "Internal server error", details: error.message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -69,6 +87,20 @@ export async function POST(request) {
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (
+      ![
+        "super_admin",
+        "hospital_admin",
+        "doctor",
+        "resident_doctor",
+        "nurse",
+      ].includes(session.roleSlug)
+    ) {
+      return NextResponse.json(
+        { error: "eMAR access denied for this role." },
+        { status: 403 },
+      );
     }
 
     const body = await request.json();
@@ -140,13 +172,15 @@ export async function POST(request) {
       return NextResponse.json({ success: true, record: created });
     }
 
-    return NextResponse.json({ error: "Invalid request parameters" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request parameters" },
+      { status: 400 },
+    );
   } catch (error) {
     console.error("Failed to record eMAR event:", error);
     return NextResponse.json(
       { error: "Internal server error", details: error.message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
-

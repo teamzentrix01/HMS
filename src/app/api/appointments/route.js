@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import {
   appointments,
   patients,
@@ -21,7 +21,9 @@ export async function GET(request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const dateParam = searchParams.get("date"); // e.g. YYYY-MM-DD
+    const dateParam = searchParams.get("date"); // legacy single-day compatibility
+    const startDateParam = searchParams.get("startDate") || dateParam;
+    const endDateParam = searchParams.get("endDate") || dateParam;
     const doctorParam = searchParams.get("doctorId");
     const deptParam = searchParams.get("departmentId");
     const statusParam = searchParams.get("status");
@@ -70,9 +72,17 @@ export async function GET(request) {
 
     const list = await query;
 
+    if (list.length === 0) {
+      const legacy = await getLegacyAppointments(pool, startDateParam, endDateParam);
+      return NextResponse.json({ appointments: legacy });
+    }
+
     let filtered = list;
-    if (dateParam) {
-      filtered = filtered.filter((a) => a.appointmentDate === dateParam);
+    if (startDateParam) {
+      filtered = filtered.filter((a) => a.appointmentDate >= startDateParam);
+    }
+    if (endDateParam) {
+      filtered = filtered.filter((a) => a.appointmentDate <= endDateParam);
     }
     if (doctorParam) {
       filtered = filtered.filter((a) => a.doctorId === parseInt(doctorParam, 10));
@@ -89,6 +99,95 @@ export async function GET(request) {
     console.error("GET appointments error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+async function getLegacyAppointments(pool, startDateParam, endDateParam) {
+  const [result, details, doctorRows, departmentRows, serviceRows] = await Promise.all([
+    pool.query(
+      "SELECT id, source_key, payload FROM his_opd_report_rows WHERE source_table = 'h_PtAppointmentReg' ORDER BY report_date DESC NULLS LAST, id DESC",
+    ),
+    pool.query(
+      "SELECT payload FROM his_opd_report_rows WHERE source_table = 'h_PtAppointmentRegDet'",
+    ),
+    pool.query("SELECT legacy_id, name FROM opd_legacy_doctors"),
+    pool.query("SELECT legacy_id, name FROM opd_legacy_departments"),
+    pool.query("SELECT legacy_id, name, legacy_head_id FROM opd_legacy_services"),
+  ]);
+  const patientDetails = details.rows.map((row) => row.payload || {});
+  const doctors = new Map(doctorRows.rows.map((row) => [String(row.legacy_id), row.name]));
+  const departments = new Map(departmentRows.rows.map((row) => [String(row.legacy_id), row.name]));
+  const services = new Map(serviceRows.rows.map((row) => [String(row.legacy_id), row]));
+  const appointments = result.rows
+    .map((row) => {
+      const payload = row.payload || {};
+      const appointmentDate = legacyValue(payload, ["appdate", "appointment_date", "date"]);
+      const appointmentId = legacyValue(payload, [
+        "ptappointmentreg_kid",
+        "ptappointmentregid",
+        "appointmentregid",
+      ]);
+      const patientId = legacyValue(payload, ["appptmastid", "ptmastid", "ptid"]);
+      const matchingPatient = patientDetails.find(
+        (item) =>
+          String(
+            legacyValue(item, [
+              "ptappointmentregdet_ptappointmentregid",
+              "ptappointmentregid",
+              "appointmentregid",
+            ]),
+          ) === String(appointmentId),
+      );
+      const patient = matchingPatient || {};
+      const name = legacyValue(patient, ["ptname", "patientname", "ename"]) || "Historical patient";
+      const doctorId = legacyValue(payload, ["docid", "doctorid", "refdocid"]);
+      const departmentId = legacyValue(payload, ["deptid", "departmentid"]);
+      const serviceId = legacyValue(payload, ["sdtid", "serviceid"]);
+      const service = services.get(String(serviceId));
+      const shiftId = legacyValue(payload, ["docshiftdetid", "shiftid"]);
+      return {
+        id: row.id,
+        appointmentNumber: row.source_key,
+        patientId: patientId || null,
+        departmentId,
+        doctorId,
+        appointmentDate: appointmentDate ? formatLegacyDate(appointmentDate) : null,
+        appointmentTime: legacyValue(payload, ["time", "apptime", "appointmenttime"]) || "—",
+        visitType: legacyValue(payload, ["type", "regtype"]) || "OPD",
+        status: "HISTORICAL",
+        tokenNumber: legacyValue(payload, ["token"]),
+        chiefComplaint: null,
+        patientName: name,
+        patientUhid: legacyValue(patient, ["uhid", "regno", "ptno"]),
+        patientPhone: legacyValue(patient, ["mobile", "mobno", "phone"]),
+        patientGender: legacyValue(patient, ["gender", "sex"]),
+        doctorName: doctors.get(String(doctorId)) || (shiftId ? `Doctor shift #${shiftId}` : null),
+        departmentName:
+          departments.get(String(departmentId)) ||
+          service?.name ||
+          (service?.legacy_head_id ? `Service head #${service.legacy_head_id}` : null),
+        serviceName: service?.name || null,
+      };
+    })
+    ;
+  return appointments.filter((appointment) => {
+    if (startDateParam && (!appointment.appointmentDate || appointment.appointmentDate < startDateParam)) return false;
+    if (endDateParam && (!appointment.appointmentDate || appointment.appointmentDate > endDateParam)) return false;
+    return true;
+  });
+}
+
+function legacyValue(payload, parts) {
+  const found = Object.entries(payload || {}).find(([key, value]) => {
+    const normalized = key.toLowerCase();
+    return value != null && value !== "" && parts.some((part) => normalized.includes(part));
+  });
+  return found?.[1] ?? null;
+}
+
+function formatLegacyDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return date.toISOString().slice(0, 10);
 }
 
 export async function POST(request) {

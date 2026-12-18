@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import {
   patients,
   patientAllergies,
@@ -45,6 +45,33 @@ export async function GET(request) {
     const totalRecords = Number(totalResult[0]?.total || 0);
     const totalPages = Math.ceil(totalRecords / limit);
 
+    if (totalRecords === 0) {
+      const sourceQuery = query.trim() || null;
+      const [sourceCount, sourceRows] = await Promise.all([
+        pool.query(
+          `SELECT COUNT(*)::int AS total FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%')`,
+          [sourceQuery],
+        ),
+        pool.query(
+          `SELECT id, source_key, payload FROM his_opd_report_rows WHERE source_table = 'h_ptmast' AND ($1::text IS NULL OR payload::text ILIKE '%' || $1::text || '%') ORDER BY report_date DESC NULLS LAST, id DESC LIMIT $2 OFFSET $3`,
+          [sourceQuery, limit, offset],
+        ),
+      ]);
+      const hisTotal = Number(sourceCount.rows[0]?.total || 0);
+      const hisTotalPages = Math.ceil(hisTotal / limit);
+      return NextResponse.json({
+        patients: sourceRows.rows.map((row) => normalizeHisPatient(row)),
+        pagination: {
+          page,
+          limit,
+          totalRecords: hisTotal,
+          totalPages: hisTotalPages,
+          hasNextPage: page < hisTotalPages,
+          hasPreviousPage: page > 1,
+        },
+      });
+    }
+
     return NextResponse.json({
       patients: patientList,
       pagination: {
@@ -60,6 +87,32 @@ export async function GET(request) {
     console.error("GET patients error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+function sourceValue(payload, parts) {
+  const item = Object.entries(payload || {}).find(([key, value]) => {
+    const normalized = key.toLowerCase();
+    return value != null && value !== "" && parts.some((part) => normalized.includes(part));
+  });
+  return item?.[1] ?? null;
+}
+
+function normalizeHisPatient(row) {
+  const payload = row.payload || {};
+  const fullName = sourceValue(payload, ["ptname", "patientname", "ename"]) || "Patient";
+  const names = String(fullName).trim().split(/\s+/);
+  return {
+    id: row.id,
+    uhid: sourceValue(payload, ["uhid", "regno", "patno", "ptno"]) || row.source_key,
+    firstName: names.shift() || "Patient",
+    lastName: names.join(" "),
+    gender: sourceValue(payload, ["gender", "sex"]),
+    bloodGroup: sourceValue(payload, ["blgrp", "bloodgroup"]),
+    phone: sourceValue(payload, ["mobile", "mobno", "phone"]),
+    emergencyContactName: sourceValue(payload, ["emergency", "guardian", "efname"]),
+    status: sourceValue(payload, ["status", "flag"]) === "A" ? "Active" : "Imported",
+    sourceId: sourceValue(payload, ["ptmast_kid", "pt_kid"]) || row.source_key,
+  };
 }
 
 export async function POST(request) {
